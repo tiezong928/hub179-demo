@@ -1,0 +1,2767 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>重庆 179 路 · 江南枢纽 → 轨道长生桥 · 三维站段仿真</title>
+<style>
+  :root {
+    --bg-panel: rgba(15, 23, 42, 0.84);
+    --bg-panel-solid: #0f172a;
+    --border: rgba(148, 163, 184, 0.22);
+    --border-strong: rgba(245, 158, 11, 0.45);
+    --text: #f1f5f9;
+    --text-dim: #94a3b8;
+    --accent: #f59e0b;
+    --accent-soft: rgba(245, 158, 11, 0.16);
+    --green: #22c55e;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --sky: #38bdf8;
+    --shadow: 0 10px 30px rgba(2, 6, 23, 0.42);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #cfdbe6;
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #scene {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+  }
+  #scene:active { cursor: grabbing; }
+
+  .hud-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+    transition: opacity 0.25s ease;
+  }
+  .hud-layer.hidden-panels .side-panel,
+  .hud-layer.hidden-panels .minimap-card {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(8px);
+  }
+
+  .glass {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: var(--shadow);
+  }
+
+  /* Top Bar */
+  .topbar {
+    position: fixed;
+    top: 12px;
+    left: 14px;
+    right: 14px;
+    height: 50px;
+    border-radius: 12px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    pointer-events: auto;
+    z-index: 20;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .route-badge {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #0f172a;
+    font-weight: 800;
+    font-size: 14px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    letter-spacing: 0.5px;
+    flex-shrink: 0;
+  }
+  .brand-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .brand-text strong {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .brand-text span {
+    font-size: 11px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  .top-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .clock-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(30, 41, 59, 0.85);
+    border: 1px solid var(--border);
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    font-weight: 600;
+    color: #e2e8f0;
+  }
+  .clock-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+  }
+  .clock-dot.paused {
+    background: var(--amber);
+    box-shadow: 0 0 8px var(--amber);
+  }
+
+  button {
+    font-family: inherit;
+    color: var(--text);
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 8px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  button:hover:not(:disabled) {
+    background: rgba(51, 65, 85, 0.96);
+    border-color: rgba(248, 250, 252, 0.42);
+  }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.active {
+    background: var(--accent);
+    border-color: #fbbf24;
+    color: #0f172a;
+  }
+  button.primary-depart {
+    width: 100%;
+    padding: 11px 14px;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #22c55e, #16a34a);
+    border: 1px solid #4ade80;
+    color: #052e16;
+    box-shadow: 0 4px 16px rgba(34, 197, 94, 0.32);
+  }
+  button.primary-depart:hover:not(:disabled) {
+    background: linear-gradient(135deg, #4ade80, #22c55e);
+    box-shadow: 0 6px 20px rgba(34, 197, 94, 0.48);
+  }
+  button.primary-depart.pulse {
+    animation: departPulse 2s infinite;
+  }
+  button.primary-depart.arrived {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    border-color: #fbbf24;
+    color: #0f172a;
+    box-shadow: 0 4px 16px rgba(245, 158, 11, 0.32);
+  }
+  @keyframes departPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55); }
+    50% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+  }
+
+  /* Side Panels */
+  .side-panel {
+    position: fixed;
+    top: 74px;
+    width: 266px;
+    border-radius: 12px;
+    padding: 13px 14px;
+    pointer-events: auto;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    max-height: calc(100vh - 150px);
+    overflow-y: auto;
+  }
+  .side-panel::-webkit-scrollbar { width: 4px; }
+  .side-panel::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.3); border-radius: 4px; }
+  #leftPanel { left: 14px; }
+  #rightPanel { right: 14px; width: 280px; }
+
+  .sec-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--accent);
+    margin: 0 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sec-title small {
+    color: var(--text-dim);
+    font-weight: 500;
+    letter-spacing: 0;
+    font-size: 10px;
+  }
+
+  /* Speed Gauge */
+  .gauge-wrap {
+    position: relative;
+    width: 156px;
+    height: 112px;
+    margin: 0 auto 6px;
+  }
+  .gauge-wrap svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .gauge-readout {
+    position: absolute;
+    inset: 22px 0 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .gauge-readout .val {
+    font-size: 32px;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+  }
+  .gauge-readout .unit {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+
+  .state-chip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 10px;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    color: #7dd3fc;
+  }
+  .state-chip.standby {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.35);
+    color: #fcd34d;
+  }
+  .state-chip.stopped {
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(239, 68, 68, 0.38);
+    color: #fca5a5;
+  }
+  .state-chip.arrived {
+    background: rgba(34, 197, 94, 0.16);
+    border-color: rgba(34, 197, 94, 0.38);
+    color: #86efac;
+  }
+
+  .kv-list { margin: 8px 0 12px; }
+  .kv {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    padding: 4.5px 0;
+    border-bottom: 1px dashed rgba(148, 163, 184, 0.16);
+  }
+  .kv:last-child { border-bottom: none; }
+  .kv .k { color: var(--text-dim); }
+  .kv .v {
+    color: #f8fafc;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .progress-wrap {
+    margin: 6px 0 12px;
+  }
+  .progress-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .progress-track {
+    height: 6px;
+    background: rgba(30, 41, 59, 0.95);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, #38bdf8, #f59e0b);
+    transition: width 0.12s linear;
+  }
+
+  /* Traffic Light Cards */
+  .sig-card {
+    background: rgba(30, 41, 59, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 10px;
+    padding: 9px 10px;
+    margin-bottom: 9px;
+  }
+  .sig-top {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .sig-lamps {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    background: #0b1120;
+    padding: 4px;
+    border-radius: 6px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+  }
+  .sig-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #273244;
+    transition: background 0.15s, box-shadow 0.15s;
+  }
+  .sig-dot.r.on { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+  .sig-dot.a.on { background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
+  .sig-dot.g.on { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+
+  .sig-info { flex: 1; min-width: 0; }
+  .sig-name {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sig-spec {
+    font-size: 10.5px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+  .sig-cd {
+    font-size: 22px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    min-width: 44px;
+    text-align: right;
+  }
+  .sig-cd.green { color: #4ade80; }
+  .sig-cd.amber { color: #fbbf24; }
+  .sig-cd.red { color: #f87171; }
+
+  .sig-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 7px;
+  }
+  .sig-bar {
+    flex: 1;
+    height: 5px;
+    background: rgba(15, 23, 42, 0.9);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .sig-bar > i {
+    display: block;
+    height: 100%;
+    width: 50%;
+    border-radius: 99px;
+    transition: width 0.1s linear;
+  }
+  .btn-mini {
+    padding: 3px 7px;
+    font-size: 10.5px;
+    border-radius: 5px;
+    color: #cbd5e1;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+  }
+  .btn-mini:hover {
+    color: #fff;
+    border-color: var(--accent);
+  }
+
+  /* Milestones */
+  .milestones {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 6px 0 12px;
+  }
+  .ms-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--text-dim);
+  }
+  .ms-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 2px solid #475569;
+    flex-shrink: 0;
+  }
+  .ms-item.active { color: #fde68a; font-weight: 600; }
+  .ms-item.active .ms-dot { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .ms-item.done { color: #cbd5e1; }
+  .ms-item.done .ms-dot { border-color: var(--green); background: var(--green); }
+  .ms-dist { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 10.5px; color: #64748b; }
+
+  /* Minimap */
+  .minimap-wrap {
+    margin-top: 8px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: #0b1324;
+    position: relative;
+  }
+  #minimap {
+    display: block;
+    width: 100%;
+    height: 148px;
+  }
+  .minimap-legend {
+    position: absolute;
+    left: 8px;
+    bottom: 6px;
+    font-size: 10px;
+    color: #94a3b8;
+    background: rgba(15, 23, 42, 0.72);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+
+  /* Bottom Floating Status Pill */
+  .status-banner {
+    position: fixed;
+    left: 50%;
+    bottom: 66px;
+    transform: translateX(-50%);
+    padding: 8px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+    pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .status-banner.hidden {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+  .banner-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  /* Bottom Bar: Camera Controls & Shortcuts */
+  .bottom-left {
+    position: fixed;
+    left: 14px;
+    bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    pointer-events: auto;
+    padding: 6px;
+    border-radius: 11px;
+  }
+  .cam-hint {
+    position: fixed;
+    right: 14px;
+    bottom: 14px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    font-size: 11px;
+    color: var(--text-dim);
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .cam-hint kbd {
+    background: rgba(30, 41, 59, 0.95);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+    color: #e2e8f0;
+  }
+
+  /* 3D Projected World Labels */
+  #worldTags {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    overflow: hidden;
+  }
+  .wtag {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    padding: 4px 9px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #f8fafc;
+    background: rgba(15, 23, 42, 0.82);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    backdrop-filter: blur(6px);
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.28);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .wtag::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -7px;
+    width: 2px;
+    height: 7px;
+    background: rgba(248, 250, 252, 0.55);
+    transform: translateX(-50%);
+  }
+  .wtag.station {
+    border-color: rgba(56, 189, 248, 0.65);
+    background: rgba(12, 34, 58, 0.88);
+  }
+  .wtag.signal {
+    border-color: rgba(245, 158, 11, 0.55);
+  }
+  .wtag .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--sky);
+  }
+
+  @media (max-width: 960px) {
+    .brand-text span { display: none; }
+    .side-panel { width: 235px; padding: 10px 11px; }
+    #rightPanel { width: 245px; }
+    .cam-hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="worldTags"></div>
+
+<div class="hud-layer" id="hudLayer">
+  <!-- Top Bar -->
+  <header class="topbar glass">
+    <div class="brand">
+      <div class="route-badge">179 路</div>
+      <div class="brand-text">
+        <strong>江南枢纽 → 轨道长生桥 · 三维站段仿真</strong>
+        <span>水云路 × 通江大道 · 标定运动学 a=0.45 / d=0.55 / v=5.28 m/s</span>
+      </div>
+    </div>
+    <div class="top-controls">
+      <div class="clock-pill" title="仿真时钟">
+        <span class="clock-dot" id="clockDot"></span>
+        <span id="simClock">09:30:00</span>
+      </div>
+      <button id="pauseBtn" title="暂停或继续仿真 (Space)">⏸ 暂停</button>
+      <button id="speedBtn" title="切换仿真倍速">倍速 ×1</button>
+      <button id="resetBtn" title="重置回上客点 (R)">↺ 重置</button>
+      <button id="tagsBtn" class="active" title="显示或隐藏3D地标标签">标签</button>
+      <button id="toggleHudBtn" title="隐藏或显示左右面板 (H)">面板</button>
+    </div>
+  </header>
+
+  <!-- Left Operational Panel -->
+  <aside class="side-panel glass" id="leftPanel">
+    <div class="sec-title">
+      <span>车辆遥测 · 33206</span>
+      <small>179 上行</small>
+    </div>
+
+    <div class="gauge-wrap">
+      <svg viewBox="0 0 180 128">
+        <defs>
+          <linearGradient id="spdGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#38bdf8"/>
+            <stop offset="60%" stop-color="#22c55e"/>
+            <stop offset="100%" stop-color="#f59e0b"/>
+          </linearGradient>
+        </defs>
+        <path d="M 22 108 A 72 72 0 1 1 158 108" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="11" stroke-linecap="round"/>
+        <path id="gaugeArc" d="M 22 108 A 72 72 0 1 1 158 108" fill="none" stroke="url(#spdGrad)" stroke-width="11" stroke-linecap="round" stroke-dasharray="284" stroke-dashoffset="284"/>
+        <text x="16" y="122" fill="#64748b" font-size="10" text-anchor="middle">0</text>
+        <text x="90" y="14" fill="#64748b" font-size="10" text-anchor="middle">15</text>
+        <text x="164" y="122" fill="#64748b" font-size="10" text-anchor="middle">30</text>
+      </svg>
+      <div class="gauge-readout">
+        <div class="val" id="spdVal">0.0</div>
+        <div class="unit">km/h</div>
+      </div>
+    </div>
+
+    <div class="state-chip standby" id="stateChip">● 上客点待命 · 等待发车</div>
+
+    <button class="primary-depart pulse" id="departBtn">▶ 发 车（江南枢纽出发）</button>
+
+    <div class="progress-wrap">
+      <div class="progress-head">
+        <span>区段里程进度</span>
+        <span id="distLabel">0 / 0 m</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="distBar"></div></div>
+    </div>
+
+    <div class="kv-list">
+      <div class="kv"><span class="k">加速度</span><span class="v" id="accVal">0.00 m/s²</span></div>
+      <div class="kv"><span class="k">巡航目标</span><span class="v">19.0 km/h (5.28 m/s)</span></div>
+      <div class="kv"><span class="k">区段计时</span><span class="v" id="tripTimer">00:00</span></div>
+      <div class="kv"><span class="k">灯1 等待</span><span class="v" id="wait1Val">0 s</span></div>
+      <div class="kv"><span class="k">灯2 等待</span><span class="v" id="wait2Val">0 s</span></div>
+      <div class="kv"><span class="k">实车参考</span><span class="v">P50 140s · P85 251s</span></div>
+    </div>
+  </aside>
+
+  <!-- Right Signal & Route Panel -->
+  <aside class="side-panel glass" id="rightPanel">
+    <div class="sec-title">
+      <span>信号相位监控</span>
+      <small>可点击「切相」测试红灯停车</small>
+    </div>
+
+    <div class="sig-card">
+      <div class="sig-top">
+        <div class="sig-lamps">
+          <div class="sig-dot r" id="l1r"></div>
+          <div class="sig-dot a" id="l1a"></div>
+          <div class="sig-dot g" id="l1g"></div>
+        </div>
+        <div class="sig-info">
+          <div class="sig-name">
+            <span>灯1 · 水云路出口</span>
+            <span id="l1StateTxt" style="font-size:11px;color:#94a3b8">红灯</span>
+          </div>
+          <div class="sig-spec">绿 95s / 红 65s · 周期 160s</div>
+        </div>
+        <div class="sig-cd red" id="l1Cd">25s</div>
+      </div>
+      <div class="sig-bar-row">
+        <div class="sig-bar"><i id="l1Bar"></i></div>
+        <button class="btn-mini" id="toggleL1" title="手动切换灯1为红灯或绿灯以便测试">切相</button>
+      </div>
+    </div>
+
+    <div class="sig-card">
+      <div class="sig-top">
+        <div class="sig-lamps">
+          <div class="sig-dot r" id="l2r"></div>
+          <div class="sig-dot a" id="l2a"></div>
+          <div class="sig-dot g" id="l2g"></div>
+        </div>
+        <div class="sig-info">
+          <div class="sig-name">
+            <span>灯2 · 长生桥路口</span>
+            <span id="l2StateTxt" style="font-size:11px;color:#94a3b8">红灯</span>
+          </div>
+          <div class="sig-spec">绿 50s / 红 125s · 周期 175s</div>
+        </div>
+        <div class="sig-cd red" id="l2Cd">110s</div>
+      </div>
+      <div class="sig-bar-row">
+        <div class="sig-bar"><i id="l2Bar"></i></div>
+        <button class="btn-mini" id="toggleL2" title="手动切换灯2为红灯或绿灯以便测试">切相</button>
+      </div>
+    </div>
+
+    <div class="sec-title" style="margin-top:10px;">
+      <span>站段节点</span>
+      <small id="phaseShort">候发</small>
+    </div>
+    <div class="milestones" id="milestoneList">
+      <div class="ms-item active"><span class="ms-dot"></span><span>江南枢纽 · 179 上客点</span><span class="ms-dist" id="ms0">0m</span></div>
+      <div class="ms-item"><span class="ms-dot"></span><span>灯1 · 水云路出口停车线</span><span class="ms-dist" id="ms1">—</span></div>
+      <div class="ms-item"><span class="ms-dot"></span><span>水云路东行 · 左转展宽段</span><span class="ms-dist" id="ms2">—</span></div>
+      <div class="ms-item"><span class="ms-dot"></span><span>灯2 · 长生桥路口等候线</span><span class="ms-dist" id="ms3">—</span></div>
+      <div class="ms-item"><span class="ms-dot"></span><span>轨道长生桥站（终点）</span><span class="ms-dist" id="ms4">—</span></div>
+    </div>
+
+    <div class="minimap-wrap">
+      <canvas id="minimap" width="520" height="296"></canvas>
+      <div class="minimap-legend">俯视路线图 · 实时位置</div>
+    </div>
+  </aside>
+
+  <!-- Contextual Bottom Status Banner -->
+  <div class="status-banner glass" id="statusBanner">
+    <span class="banner-dot" id="bannerDot"></span>
+    <span id="bannerText">179 路已停靠江南枢纽上客点，点击左侧「发车」开始本段行驶</span>
+  </div>
+
+  <!-- Camera Mode Switcher -->
+  <div class="bottom-left glass" id="camBar">
+    <button data-cam="follow" class="active">1 跟车</button>
+    <button data-cam="chase">2 追尾</button>
+    <button data-cam="overview">3 全景</button>
+    <button data-cam="orbit">4 自由</button>
+  </div>
+
+  <div class="cam-hint glass">
+    <span>左键拖拽旋转 · 右键平移 · 滚轮缩放</span>
+    <span><kbd>Enter</kbd> 发车 <kbd>Space</kbd> 暂停 <kbd>R</kbd> 重置</span>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  if (typeof THREE === 'undefined') {
+    document.body.innerHTML = '<div style="padding:40px;color:#fff;background:#0f172a;font-family:sans-serif"><h2>未能加载 Three.js</h2><p>请确认 <code>vendor/three.min.js</code> 存在，或通过 <code>python3 -m http.server 8765</code> 启动本地服务后打开。</p></div>';
+    return;
+  }
+
+  // =========================================================================
+  // 1. 标定数据（来源：重庆 179 路 江南枢纽 → 轨道长生桥 站段模型）
+  // =========================================================================
+  const CONFIG = {
+    origin: [29.5146, 106.6532],
+    kinematics: {
+      accel: 0.45,       // m/s²
+      decel: 0.55,       // m/s²
+      cruise: 5.28       // m/s (19.0 km/h)
+    },
+    signals: {
+      light1: { name: '灯1 · 水云路出口', green: 95, red: 65, amber: 3, cycle: 160, initOffset: 135 },
+      light2: { name: '灯2 · 长生桥路口', green: 50, red: 125, amber: 3, cycle: 175, initOffset: 65 }
+    },
+    anchors: {
+      entranceGate:    [29.514442, 106.652919],
+      dropoffBay:      [29.514803, 106.652681],
+      boardingBay:     [29.515008, 106.652031],
+      exitLeftTurn:    [29.515078, 106.651872],
+      light1StopLine:  [29.514860, 106.651780],
+      leftTurnDivider: [29.514186, 106.653192],
+      changshengqiao:  [29.514706, 106.654889],
+      hubTerminal:     [29.514850, 106.653750]
+    },
+    clockStartSec: 9 * 3600 + 30 * 60 // 09:30:00 平峰
+  };
+
+  // 本地米制平面坐标（X 向东，Z 向南，Y 向上）
+  const MPD_LAT = 111320;
+  const MPD_LON = 111320 * Math.cos(CONFIG.origin[0] * Math.PI / 180);
+  const V = (x, z, y = 0) => new THREE.Vector3(x, y, z);
+  const toXZ = ([lat, lon]) => V((lon - CONFIG.origin[1]) * MPD_LON, -(lat - CONFIG.origin[0]) * MPD_LAT);
+  const rightOf = v => V(-v.z, v.x);
+  const yawOf = d => Math.atan2(-d.z, d.x);
+
+  function cubicBezier(p0, p1, p2, p3, steps) {
+    const out = [];
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps, u = 1 - t;
+      out.push(
+        p0.clone().multiplyScalar(u * u * u)
+          .add(p1.clone().multiplyScalar(3 * u * u * t))
+          .add(p2.clone().multiplyScalar(3 * u * t * t))
+          .add(p3.clone().multiplyScalar(t * t * t))
+      );
+    }
+    return out;
+  }
+
+  function lineIntersect(p, d, q, e) {
+    const den = d.x * e.z - d.z * e.x;
+    const t = ((q.x - p.x) * e.z - (q.z - p.z) * e.x) / den;
+    return p.clone().add(d.clone().multiplyScalar(t));
+  }
+
+  // 确定性伪随机，保证每次打开场景一致
+  function makeRng(seed) {
+    let s = seed;
+    return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  }
+  const rng = makeRng(17901);
+
+  // =========================================================================
+  // 2. 道路骨架与行车路径计算（江南枢纽 179 上客点 → 灯1 → 水云路 → 灯2 → 轨道长生桥）
+  // =========================================================================
+  const dropC = toXZ(CONFIG.anchors.dropoffBay);
+  const bayC = toXZ(CONFIG.anchors.boardingBay);
+  const exitTurnC = toXZ(CONFIG.anchors.exitLeftTurn);
+  const SL1 = toXZ(CONFIG.anchors.light1StopLine);
+  const divP = toXZ(CONFIG.anchors.leftTurnDivider);
+  const entGateC = toXZ(CONFIG.anchors.entranceGate);
+  const stAnchor = toXZ(CONFIG.anchors.changshengqiao);
+  const hubTermC = toXZ(CONFIG.anchors.hubTerminal);
+
+  // 出闸方向（上客点左转后直向水云路出口灯1）
+  const dirExit = SL1.clone().sub(exitTurnC).normalize();
+  const nExit = rightOf(dirExit);
+  const departPts = new THREE.CatmullRomCurve3([bayC, exitTurnC, SL1], false, 'centripetal', 0.5).getPoints(20);
+
+  // A 路：水云路（双向四车道，接近灯2东行进口道展宽为「左 左 直 右」四车道）
+  const dA = V(0.9145, 0.4045).normalize();
+  const nA = rightOf(dA);
+  const A_W = 15.0;       // 标准段总宽
+  const A_WIDE = 15.0;    // 东行展宽半侧宽度（4条3.75m车道）
+  const A_LANE = 5.625;   // 公交行车线（第2条左转车道中心）
+  const A0 = SL1.clone().add(nA.clone().multiplyScalar(9.0));
+  const alongA = p => p.clone().sub(A0).dot(dA);
+  const Apt = s => A0.clone().add(dA.clone().multiplyScalar(s));
+  const fA = (s, o) => Apt(s).add(nA.clone().multiplyScalar(o));
+  const laneA = s => fA(s, A_LANE);
+
+  // B 路：通江大道（双向八车道 + 8m 中央花草绿带）
+  const dB = V(0.4872, -0.8734).normalize();
+  const nB = rightOf(dB);
+  const B_W = 36.0;
+  const B_MED = 8.0;
+  const B_LANE = 16.25;   // 北行最右公交车道
+  const LB0 = V(166.2, -7.9);
+  const C2 = lineIntersect(A0, dA, LB0.clone().sub(nB.clone().multiplyScalar(B_LANE)), dB);
+  const alongB = p => p.clone().sub(C2).dot(dB);
+  const Bpt = s => C2.clone().add(dB.clone().multiplyScalar(s));
+  const fB = (s, o) => Bpt(s).add(nB.clone().multiplyScalar(o));
+  const laneB = s => fB(s, B_LANE);
+
+  const aJ = alongA(SL1);
+  const aC = alongA(C2);
+  const aEnt = alongA(entGateC);
+  const aX0 = aC - B_W / 2;
+  const aStop2 = aC - (B_W / 2 + 6.0);
+  const SL2 = laneA(aStop2);
+  const sStopCSQ = alongB(stAnchor);
+  const stStop = laneB(sStopCSQ);
+
+  // 东行进口道展宽函数（水云路南侧在分道线前平滑展开）
+  const aD = Math.min(alongA(divP), aStop2 - 36);
+  const aT = aD - 26;
+  const eastEdgeA = s => {
+    if (s <= aT || s > aC) return A_W / 2;
+    if (s >= aD) return A_WIDE;
+    const t = (s - aT) / (aD - aT);
+    const sm = t * t * (3 - 2 * t);
+    return A_W / 2 + (A_WIDE - A_W / 2) * sm;
+  };
+
+  // 构建完整 179 上客点 → 长生桥站 平滑路径
+  const turn1EndS = aJ + 24;
+  const turn1 = cubicBezier(
+    SL1,
+    SL1.clone().add(dirExit.clone().multiplyScalar(8.5)),
+    laneA(turn1EndS).sub(dA.clone().multiplyScalar(9.5)),
+    laneA(turn1EndS),
+    18
+  );
+  const t2Start = laneA(aC - B_W / 2 + 1.5);
+  const t2End = laneB(A_W / 2 + 8.0);
+  const turn2 = cubicBezier(
+    t2Start,
+    t2Start.clone().add(dA.clone().multiplyScalar(18.5)),
+    t2End.clone().sub(dB.clone().multiplyScalar(18.5)),
+    t2End,
+    24
+  );
+
+  // 细分直段以保证路径采样与小地图光滑
+  const rawRoute = [
+    ...departPts,
+    ...turn1,
+    laneA((turn1EndS + aStop2) * 0.5),
+    SL2,
+    t2Start,
+    ...turn2,
+    laneB((A_W / 2 + 8.0 + sStopCSQ) * 0.5),
+    stStop
+  ];
+
+  const route = [];
+  let totalDist = 0;
+  for (const pt of rawRoute) {
+    if (route.length > 0) {
+      const d = pt.distanceTo(route[route.length - 1].p);
+      if (d < 0.05) continue;
+      totalDist += d;
+    }
+    route.push({ p: pt.clone(), cum: totalDist });
+  }
+
+  function cumNear(target) {
+    let best = 0, bestD = Infinity;
+    for (const r of route) {
+      const d = r.p.distanceTo(target);
+      if (d < bestD) { bestD = d; best = r.cum; }
+    }
+    return best;
+  }
+
+  const S_BAY = 0;
+  const S_L1 = cumNear(SL1);
+  const S_DIV = cumNear(laneA(aD));
+  const S_L2 = cumNear(SL2);
+  const S_CSQ = totalDist;
+
+  function sampleRoute(s) {
+    s = Math.max(0, Math.min(totalDist, s));
+    for (let i = 1; i < route.length; i++) {
+      if (s <= route[i].cum) {
+        const a = route[i - 1], b = route[i];
+        const segLen = b.cum - a.cum;
+        const t = segLen > 1e-5 ? (s - a.cum) / segLen : 0;
+        const p = a.p.clone().lerp(b.p, t);
+        const dir = b.p.clone().sub(a.p);
+        if (dir.lengthSq() < 1e-6 && i + 1 < route.length) dir.copy(route[i + 1].p).sub(a.p);
+        dir.normalize();
+        return { p, dir };
+      }
+    }
+    return { p: stStop.clone(), dir: dB.clone() };
+  }
+
+  // 更新右侧节点里程显示
+  document.getElementById('ms1').textContent = Math.round(S_L1) + 'm';
+  document.getElementById('ms2').textContent = Math.round(S_DIV) + 'm';
+  document.getElementById('ms3').textContent = Math.round(S_L2) + 'm';
+  document.getElementById('ms4').textContent = Math.round(S_CSQ) + 'm';
+  document.getElementById('distLabel').textContent = '0 / ' + Math.round(S_CSQ) + ' m';
+
+  // =========================================================================
+  // 3. Three.js 渲染器、天空穹顶、灯光与程序化材质
+  // =========================================================================
+  const canvas = document.getElementById('scene');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+
+  const scene = new THREE.Scene();
+  const FOG_COLOR = 0xd2dde6;
+  scene.background = new THREE.Color(FOG_COLOR);
+  scene.fog = new THREE.FogExp2(FOG_COLOR, 0.00145);
+
+  const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.5, 2200);
+
+  // 渐变晴阴天空穹顶（柔和重庆晨光质感）
+  (function buildSkyDome() {
+    const skyGeo = new THREE.SphereGeometry(1200, 32, 16);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        topColor: { value: new THREE.Color(0x7ca7cf) },
+        midColor: { value: new THREE.Color(0xc2d5e6) },
+        horizonColor: { value: new THREE.Color(0xdde6ed) }
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 midColor;
+        uniform vec3 horizonColor;
+        varying vec3 vWorldPos;
+        void main() {
+          float h = normalize(vWorldPos).y;
+          vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.22, max(h, 0.0)));
+          col = mix(col, topColor, smoothstep(0.22, 0.85, max(h, 0.0)));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+    scene.add(new THREE.Mesh(skyGeo, skyMat));
+  })();
+
+  // 柔和自然光照
+  scene.add(new THREE.HemisphereLight(0xf2f7fc, 0x74776f, 0.85));
+  const sun = new THREE.DirectionalLight(0xfff5e4, 0.82);
+  sun.position.set(-140, 260, -110);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0004;
+  Object.assign(sun.shadow.camera, { left: -280, right: 280, top: 260, bottom: -260, near: 20, far: 780 });
+  scene.add(sun);
+  const fillLight = new THREE.DirectionalLight(0xbcd8f5, 0.28);
+  fillLight.position.set(180, 120, 160);
+  scene.add(fillLight);
+
+  function canvasTex(w, h, draw) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.anisotropy = 4;
+    return t;
+  }
+
+  // 细微沥青颗粒与人行道铺装纹理
+  const asphaltTex = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#4f555c';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4200; i++) {
+      const x = Math.floor(rng() * w), y = Math.floor(rng() * h);
+      const v = 64 + Math.floor(rng() * 32);
+      g.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+      g.fillRect(x, y, 2, 2);
+    }
+  });
+  asphaltTex.wrapS = asphaltTex.wrapT = THREE.RepeatWrapping;
+
+  const sidewalkTex = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#bcb7ac';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(95,90,82,0.22)';
+    g.lineWidth = 2;
+    for (let i = 0; i <= 4; i++) {
+      const p = i * 32;
+      g.beginPath(); g.moveTo(p, 0); g.lineTo(p, h); g.stroke();
+      g.beginPath(); g.moveTo(0, p); g.lineTo(w, p); g.stroke();
+    }
+  });
+  sidewalkTex.wrapS = sidewalkTex.wrapT = THREE.RepeatWrapping;
+
+  const mat = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.88, ...opts });
+
+  // 地面基底
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(2400, 2400),
+    mat(0x8c9386, { roughness: 0.98 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.06;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // =========================================================================
+  // 4. 几何构建辅助工具
+  // =========================================================================
+  const fnOf = o => typeof o === 'function' ? o : () => o;
+
+  function buildBand(baseFn, normal, s0, s1, offL, offR, materialOrColor, y, step = 2, uvScale = 0) {
+    const fl = fnOf(offL), fr = fnOf(offR);
+    const pos = [], uvs = [], idx = [];
+    const N = Math.max(1, Math.ceil((s1 - s0) / step));
+    for (let i = 0; i <= N; i++) {
+      const s = s0 + (s1 - s0) * i / N;
+      const lVal = fl(s), rVal = fr(s);
+      const a = baseFn(s).add(normal.clone().multiplyScalar(lVal));
+      const b = baseFn(s).add(normal.clone().multiplyScalar(rVal));
+      pos.push(a.x, y, a.z, b.x, y, b.z);
+      if (uvScale > 0) {
+        uvs.push((s - s0) / uvScale, lVal / uvScale, (s - s0) / uvScale, rVal / uvScale);
+      }
+      if (i > 0) {
+        const k = i * 2;
+        idx.push(k - 2, k - 1, k, k - 1, k + 1, k);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    if (uvScale > 0) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const m = typeof materialOrColor === 'number'
+      ? mat(materialOrColor, { side: THREE.DoubleSide })
+      : materialOrColor;
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  }
+
+  function buildRibbon(pts, width, materialOrColor, y) {
+    const pos = [], idx = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const d = (i < pts.length - 1 ? pts[i + 1].clone().sub(p) : p.clone().sub(pts[i - 1])).normalize();
+      const n = rightOf(d).multiplyScalar(width * 0.5);
+      pos.push(p.x + n.x, y, p.z + n.z, p.x - n.x, y, p.z - n.z);
+      if (i > 0) {
+        const b = i * 2;
+        idx.push(b - 2, b - 1, b, b - 1, b + 1, b);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const m = typeof materialOrColor === 'number'
+      ? mat(materialOrColor, { side: THREE.DoubleSide })
+      : materialOrColor;
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  }
+
+  function addDashes(pts, y, color, dashLen, gapLen, width) {
+    const grp = new THREE.Group();
+    const m = new THREE.MeshBasicMaterial({ color });
+    let carry = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const L = a.distanceTo(b);
+      if (L < 0.01) continue;
+      const d = b.clone().sub(a).normalize();
+      let s = carry;
+      while (s < L) {
+        const e = Math.min(L, s + dashLen);
+        if (e - s > 0.25) {
+          const seg = new THREE.Mesh(new THREE.BoxGeometry(e - s, 0.026, width), m);
+          seg.position.copy(a.clone().add(d.clone().multiplyScalar((s + e) * 0.5)));
+          seg.position.y = y;
+          seg.rotation.y = yawOf(d);
+          grp.add(seg);
+        }
+        s += dashLen + gapLen;
+      }
+      carry = s - L;
+    }
+    scene.add(grp);
+    return grp;
+  }
+
+  function addSignBoard(tex, w, h, pos, faceDir) {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+    );
+    m.position.copy(pos);
+    m.lookAt(pos.clone().add(faceDir));
+    scene.add(m);
+    return m;
+  }
+
+  // =========================================================================
+  // 5. 道路、标线、路口、花坛与绿化带
+  // =========================================================================
+  const roadMatA = mat(0xffffff, { map: asphaltTex, roughness: 0.92, side: THREE.DoubleSide });
+  const walkMat = mat(0xffffff, { map: sidewalkTex, roughness: 0.94, side: THREE.DoubleSide });
+  const CURB = 0xa8a49c;
+  const GRASS = 0x5c7c45;
+  const LINE_W = 0xf4f5f2;
+  const LINE_Y = 0xebb928;
+  const WALK_Y = 0.16;
+
+  const aStart = aJ - 110, aEnd = aC + 135;
+  const bStart = -140, bEnd = sStopCSQ + 145;
+
+  // 路面与路缘石
+  buildBand(Apt, nA, aStart, aEnd, -A_W / 2 - 0.35, s => eastEdgeA(s) + 0.35, CURB, -0.012);
+  buildBand(Apt, nA, aStart, aEnd, -A_W / 2, eastEdgeA, roadMatA, 0.0, 2, 10);
+  buildBand(Bpt, nB, bStart, bEnd, -B_W / 2 - 0.35, B_W / 2 + 0.35, CURB, -0.008);
+  buildBand(Bpt, nB, bStart, bEnd, -B_W / 2, B_W / 2, roadMatA, 0.005, 2, 10);
+
+  // 人行道与水云路绿化带
+  [[aStart, aJ - 5.5], [aJ + 5.5, aEnt - 6], [aEnt + 6, aX0]].forEach(([s0, s1]) => {
+    buildBand(Apt, nA, s0, s1, -A_W / 2 - 5.2, -A_W / 2 - 0.35, walkMat, WALK_Y, 4, 4);
+  });
+  buildBand(Apt, nA, aStart, aX0, s => eastEdgeA(s) + 0.35, s => eastEdgeA(s) + 2.0, GRASS, WALK_Y + 0.02);
+  buildBand(Apt, nA, aStart, aX0, s => eastEdgeA(s) + 2.0, s => eastEdgeA(s) + 10.5, walkMat, WALK_Y, 4, 4);
+  buildBand(Apt, nA, aC + B_W / 2, aEnd, -A_W / 2 - 5.5, -A_W / 2 - 0.35, walkMat, WALK_Y, 4, 4);
+  buildBand(Apt, nA, aC + B_W / 2, aEnd, A_W / 2 + 0.35, A_W / 2 + 6.0, walkMat, WALK_Y, 4, 4);
+
+  [[bStart, -A_WIDE - 0.35], [A_W / 2 + 0.35, bEnd]].forEach(([s0, s1]) => {
+    buildBand(Bpt, nB, s0, s1, B_W / 2 + 0.35, B_W / 2 + 6.5, walkMat, WALK_Y, 4, 4);
+    buildBand(Bpt, nB, s0, s1, -B_W / 2 - 6.5, -B_W / 2 - 0.35, walkMat, WALK_Y, 4, 4);
+  });
+
+  // 通江大道 8m 抬高花草中央分隔带
+  const medSegs = [[bStart, -(A_WIDE + 6)], [A_W / 2 + 6, bEnd]];
+  medSegs.forEach(([s0, s1]) => {
+    buildBand(Bpt, nB, s0, s1, -B_MED / 2, B_MED / 2, CURB, 0.22);
+    buildBand(Bpt, nB, s0, s1, -B_MED / 2 + 0.4, B_MED / 2 - 0.4, GRASS, 0.34);
+  });
+  (function buildMedianFlowers() {
+    const maxN = 760;
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1.0, 0.42, 0.85), mat(0xffffff, { roughness: 0.9 }), maxN);
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    const palette = [0xc93542, 0xdb5472, 0xe88ca5, 0x4d7d38, 0x3e6b2e, 0x628e42];
+    let k = 0;
+    medSegs.forEach(([s0, s1]) => {
+      for (let s = s0 + 1.5; s < s1 - 1.5 && k < maxN; s += 1.15) {
+        for (let j = 0; j < 3 && k < maxN; j++) {
+          dummy.position.copy(fB(s + rng() * 0.7, (rng() - 0.5) * (B_MED - 1.6))).setY(0.5);
+          dummy.rotation.y = rng() * Math.PI;
+          dummy.scale.setScalar(0.75 + rng() * 0.55);
+          dummy.updateMatrix();
+          im.setMatrixAt(k, dummy.matrix);
+          im.setColorAt(k++, col.setHex(palette[Math.floor(rng() * palette.length)]));
+        }
+      }
+    });
+    im.count = k;
+    scene.add(im);
+  })();
+
+  // 车道标线
+  function lineA(s0, s1, off, color, dash, gap, w) {
+    const f = fnOf(off);
+    const pts = [];
+    const N = Math.max(1, Math.ceil((s1 - s0) / 2));
+    for (let i = 0; i <= N; i++) {
+      const s = s0 + (s1 - s0) * i / N;
+      pts.push(fA(s, f(s)));
+    }
+    addDashes(pts, 0.022, color, dash, gap, w);
+  }
+  function lineB(s0, s1, off, color, dash, gap, w) {
+    addDashes([fB(s0, off), fB(s1, off)], 0.025, color, dash, gap, w);
+  }
+  const SOLID = 9999;
+  const aWestZebraOuter = aX0 - 5.5;
+  const aEastZebraOuter = aC + B_W / 2 + 5.5;
+
+  // 水云路双黄中心线与车道线
+  [[aStart, aWestZebraOuter], [aEastZebraOuter, aEnd]].forEach(([s0, s1]) => {
+    lineA(s0, s1, 0.18, LINE_Y, SOLID, 0, 0.15);
+    lineA(s0, s1, -0.18, LINE_Y, SOLID, 0, 0.15);
+    lineA(s0, s1, -3.75, LINE_W, 4, 6, 0.15);
+  });
+  [[aStart, aJ - 5.5], [aJ + 5.5, aEnt - 6], [aEnt + 6, aWestZebraOuter], [aEastZebraOuter, aEnd]].forEach(([s0, s1]) => {
+    lineA(s0, s1, -A_W / 2 + 0.25, LINE_W, SOLID, 0, 0.15);
+  });
+  lineA(aStart, aStop2, s => eastEdgeA(s) - 0.25, LINE_W, SOLID, 0, 0.15);
+  lineA(aEastZebraOuter, aEnd, A_W / 2 - 0.25, LINE_W, SOLID, 0, 0.15);
+  lineA(aEastZebraOuter, aEnd, 3.75, LINE_W, 4, 6, 0.15);
+  lineA(aStart, aStop2 - 30, 3.75, LINE_W, 4, 6, 0.15);
+  lineA(aStop2 - 30, aStop2, 3.75, LINE_W, SOLID, 0, 0.15);
+  [7.5, 11.25].forEach(o => {
+    lineA(aD, aStop2 - 30, o, LINE_W, 4, 6, 0.15);
+    lineA(aStop2 - 30, aStop2, o, LINE_W, SOLID, 0, 0.15);
+  });
+
+  // 通江大道车道标线 + 公交专用道黄色虚线
+  medSegs.forEach(([s0, s1]) => {
+    [1, -1].forEach(side => {
+      [7.5, 11.0, 14.5].forEach(o => lineB(s0, s1, side * o, LINE_W, 4, 6, 0.15));
+      lineB(s0, s1, side * (B_W / 2 - 0.25), LINE_W, SOLID, 0, 0.15);
+    });
+  });
+
+  // 导向箭头（水云路灯2进口：左 左 直 右）
+  function makeArrow(kind) {
+    const shapes = [];
+    const rect = (x0, y0, x1, y1) => {
+      const s = new THREE.Shape();
+      s.moveTo(x0, y0); s.lineTo(x1, y0); s.lineTo(x1, y1); s.lineTo(x0, y1); s.closePath();
+      return s;
+    };
+    const tri = pts => {
+      const s = new THREE.Shape();
+      s.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]);
+      s.closePath();
+      return s;
+    };
+    if (kind === 'S') {
+      shapes.push(rect(-0.15, 0, 0.15, 3.2), tri([[-0.55, 3.2], [0.55, 3.2], [0, 4.6]]));
+    } else {
+      const k = kind === 'L' ? -1 : 1;
+      shapes.push(
+        rect(-0.15, 0, 0.15, 3.0),
+        rect(Math.min(0, k * 1.2), 2.7, Math.max(0, k * 1.2), 3.0),
+        tri([[k * 1.2, 2.3], [k * 1.2, 3.4], [k * 2.1, 2.85]])
+      );
+    }
+    const m = new THREE.Mesh(
+      new THREE.ShapeGeometry(shapes),
+      new THREE.MeshBasicMaterial({ color: LINE_W, side: THREE.DoubleSide })
+    );
+    m.rotation.x = -Math.PI / 2;
+    const g = new THREE.Group();
+    g.add(m);
+    return g;
+  }
+  [[1.875, 'L'], [5.625, 'L'], [9.375, 'S'], [13.125, 'R']].forEach(([off, kind]) => {
+    [9, 34].forEach(back => {
+      const g = makeArrow(kind);
+      g.position.copy(fA(aStop2 - back - 4.6, off)).setY(0.026);
+      g.rotation.y = Math.atan2(-dA.x, -dA.z);
+      scene.add(g);
+    });
+  });
+
+  // 斑马线与停车线
+  function addZebra(center, dir, width) {
+    const grp = new THREE.Group();
+    const n = rightOf(dir);
+    const m = new THREE.MeshBasicMaterial({ color: 0xf1f3f5 });
+    const halfCount = Math.floor(width / 2);
+    for (let i = -halfCount; i <= halfCount; i++) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.028, 0.48), m);
+      stripe.position.copy(center.clone().add(n.clone().multiplyScalar(i * 1.0))).setY(0.026);
+      stripe.rotation.y = yawOf(dir);
+      grp.add(stripe);
+    }
+    scene.add(grp);
+  }
+  function addStopLine(center, dir, width) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.03, width), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    m.position.copy(center).setY(0.03);
+    m.rotation.y = yawOf(dir);
+    scene.add(m);
+  }
+
+  // 灯1 停车线与斑马线
+  addStopLine(SL1, dirExit, 8.0);
+  addZebra(SL1.clone().add(dirExit.clone().multiplyScalar(3.4)), dirExit, 8.0);
+  addZebra(Apt(aJ - 8.5), dA, A_W);
+  addStopLine(fA(aJ - 11.5, 3.75), dA, 7.5);
+  addStopLine(fA(aJ + 6.0, -3.75), dA, 7.5);
+
+  // 灯2 十字路口斑马线与停车线
+  addZebra(fA(aC - (B_W / 2 + 3.5), (A_WIDE - A_W / 2) * 0.5), dA, A_W / 2 + A_WIDE);
+  addZebra(Apt(aC + B_W / 2 + 3.5), dA, A_W);
+  addZebra(Bpt(A_W / 2 + 3.5), dB, B_W);
+  addZebra(Bpt(-(A_WIDE + 3.5)), dB, B_W);
+  addStopLine(fA(aStop2, A_WIDE * 0.5), dA, A_WIDE);
+  addStopLine(fA(aC + B_W / 2 + 6.0, -3.75), dA, 7.5);
+  addStopLine(fB(-(A_WIDE + 6.0), 11.0), dB, 14.0);
+  addStopLine(fB(A_W / 2 + 6.0, -11.0), dB, 14.0);
+
+  // 路线淡金引导轨迹线（极柔和，不遮挡车道标线）
+  (function addRouteGuide() {
+    const pts = route.map(r => r.p.clone().setY(0.04));
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.45 }));
+    scene.add(line);
+  })();
+
+  // 灯2 路口四角圆形花坛
+  [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([i, j]) => {
+    const sB = j > 0 ? A_W / 2 + 7.2 : -(A_WIDE + 7.2);
+    const p = fB(sB, i * (B_W / 2 + 7.2));
+    const curb = new THREE.Mesh(new THREE.CylinderGeometry(5.0, 5.2, 0.52, 24), mat(CURB));
+    curb.position.copy(p).setY(0.26); curb.receiveShadow = true; scene.add(curb);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(4.55, 4.65, 0.45, 24), mat(0xc03945));
+    ring.position.copy(p).setY(0.5); scene.add(ring);
+    const bush = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, 0.85, 18), mat(0x4b7435));
+    bush.position.copy(p).setY(0.8); bush.castShadow = true; scene.add(bush);
+  });
+
+  // =========================================================================
+  // 6. 江南交通换乘枢纽 & 轨道长生桥站构筑物
+  // =========================================================================
+  const yardCenter = bayC.clone().add(dropC).multiplyScalar(0.5);
+  const dirYard = bayC.clone().sub(dropC).normalize();
+  const sideYard = rightOf(dirYard);
+  const rotA = yawOf(dA);
+  const rotB = yawOf(dB);
+
+  // 枢纽场站地坪与行车通道
+  const yardApron = new THREE.Mesh(new THREE.BoxGeometry(142, 0.1, 86), mat(0x70757a, { roughness: 0.94 }));
+  yardApron.position.copy(yardCenter.clone().add(sideYard.clone().multiplyScalar(22))).setY(-0.04);
+  yardApron.rotation.y = yawOf(dirYard);
+  yardApron.receiveShadow = true;
+  scene.add(yardApron);
+
+  const exitRoadPts = [...departPts, SL1.clone().add(dirExit.clone().multiplyScalar(3.5))];
+  buildRibbon(exitRoadPts, 8.2, 0x565b61, 0.006);
+  buildRibbon([dropC.clone().sub(dirYard.clone().multiplyScalar(18)), dropC, bayC], 8.6, 0x565b61, 0.005);
+
+  function addPlatformCanopy(center, dir, len, signTitle, signSub) {
+    const g = new THREE.Group();
+    const w = 3.1;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(len, 0.28, w), mat(0xc2bdb2));
+    base.position.y = 0.14; base.receiveShadow = true; base.castShadow = true; g.add(base);
+
+    // 黄色安全候车边缘线
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(len - 0.2, 0.02, 0.18), new THREE.MeshBasicMaterial({ color: LINE_Y }));
+    edge.position.set(0, 0.29, -w / 2 + 0.18); g.add(edge);
+
+    // 站棚立柱与弧形白顶
+    const colM = mat(0x64748b, { metalness: 0.45, roughness: 0.4 });
+    for (let x = -len / 2 + 2.2; x <= len / 2 - 2.2; x += 5.5) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 3.6, 10), colM);
+      col.position.set(x, 2.0, 0.35); col.castShadow = true; g.add(col);
+    }
+    const roof = new THREE.Mesh(
+      new THREE.CylinderGeometry(8.5, 8.5, len + 1.2, 20, 1, true, -0.36, 0.72),
+      mat(0xf1f5f4, { roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide })
+    );
+    roof.rotation.z = Math.PI / 2;
+    roof.position.set(0, 3.9 - 8.5 + 0.35, 0.15);
+    roof.castShadow = true; roof.receiveShadow = true;
+    g.add(roof);
+
+    // 站台上方蓝底白字标识灯箱
+    if (signTitle) {
+      const tex = canvasTex(512, 112, (c, W, H) => {
+        c.fillStyle = '#174e9e'; c.fillRect(0, 0, W, H);
+        c.fillStyle = '#f59e0b'; c.fillRect(0, 0, 14, H);
+        c.fillStyle = '#ffffff'; c.font = 'bold 42px "PingFang SC",sans-serif';
+        c.textAlign = 'left'; c.textBaseline = 'middle';
+        c.fillText(signTitle, 32, signSub ? 42 : H / 2);
+        if (signSub) {
+          c.fillStyle = '#cbd5e1'; c.font = '24px "PingFang SC",sans-serif';
+          c.fillText(signSub, 34, 84);
+        }
+      });
+      const box = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.15, 0.22), mat(0x1e293b));
+      box.position.set(0, 3.25, -0.75); g.add(box);
+      const faceF = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 1.08), new THREE.MeshBasicMaterial({ map: tex }));
+      faceF.position.set(0, 3.25, -0.87); faceF.rotation.y = Math.PI; g.add(faceF);
+      const faceB = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 1.08), new THREE.MeshBasicMaterial({ map: tex }));
+      faceB.position.set(0, 3.25, -0.63); g.add(faceB);
+    }
+
+    g.position.copy(center);
+    g.rotation.y = yawOf(dir);
+    scene.add(g);
+    return g;
+  }
+
+  // 枢纽站棚：179 下客站、179 上客点、以及场内相邻停放位站棚
+  addPlatformCanopy(dropC.clone().add(sideYard.clone().multiplyScalar(4.0)), dirYard, 26, '江南枢纽 · 下客区', '179 路进站落客');
+  addPlatformCanopy(bayC.clone().add(sideYard.clone().multiplyScalar(4.0)), dirYard, 28, '江南枢纽 · 179 上客点', '开往 轨道长生桥');
+  [17, 30].forEach(o => addPlatformCanopy(yardCenter.clone().add(sideYard.clone().multiplyScalar(4.0 + o)), dirYard, 50));
+
+  // 上客点地面黄色公交泊位框
+  addDashes([
+    bayC.clone().add(dirYard.clone().multiplyScalar(-7)).add(sideYard.clone().multiplyScalar(1.6)),
+    bayC.clone().add(dirYard.clone().multiplyScalar(7)).add(sideYard.clone().multiplyScalar(1.6))
+  ], 0.03, LINE_Y, 1.2, 0.8, 0.14);
+  addDashes([
+    bayC.clone().add(dirYard.clone().multiplyScalar(-7)).add(sideYard.clone().multiplyScalar(-1.6)),
+    bayC.clone().add(dirYard.clone().multiplyScalar(7)).add(sideYard.clone().multiplyScalar(-1.6))
+  ], 0.03, LINE_Y, 1.2, 0.8, 0.14);
+
+  // 枢纽出口闸口（不锈钢伸缩门 + 黄色防撞柱 + 蓝色岗亭）
+  (function buildExitGate() {
+    const center = SL1.clone().sub(dirExit.clone().multiplyScalar(1.8));
+    const half = 4.2;
+    const steel = mat(0xc4cbd0, { metalness: 0.65, roughness: 0.32 });
+    const yel = mat(0xf5c418, { roughness: 0.4 });
+    [-1, 1].forEach(k => {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.55, 2.2), steel);
+      pillar.position.copy(center.clone().add(nExit.clone().multiplyScalar(k * (half + 1.1)))).setY(0.78);
+      pillar.rotation.y = yawOf(dirExit); pillar.castShadow = true; scene.add(pillar);
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.0, 12), yel);
+      bollard.position.copy(center.clone().add(nExit.clone().multiplyScalar(k * (half - 0.1))).add(dirExit.clone().multiplyScalar(0.8))).setY(0.5);
+      bollard.castShadow = true; scene.add(bollard);
+    });
+    const booth = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.7, 2.6), mat(0xedeae4));
+    booth.position.copy(center.clone().add(nExit.clone().multiplyScalar(-(half + 4.1))).add(dirExit.clone().multiplyScalar(-1.8))).setY(1.35);
+    booth.rotation.y = yawOf(dirExit); booth.castShadow = true; scene.add(booth);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.42, 2.68), mat(0x1d5cb8));
+    band.position.copy(booth.position).setY(2.5); band.rotation.y = yawOf(dirExit); scene.add(band);
+  })();
+
+  // 标志性银白色圆弧形枢纽站房「江南交通换乘枢纽」
+  (function buildHubBuilding() {
+    const W = 78, D = 58, Rr = 21, H = 16.5;
+    const sh = new THREE.Shape();
+    const x0 = -W / 2, x1 = W / 2, y0 = -D / 2, y1 = D / 2;
+    sh.moveTo(x0, y0);
+    sh.lineTo(x1 - Rr, y0);
+    sh.absarc(x1 - Rr, y0 + Rr, Rr, -Math.PI / 2, 0);
+    sh.lineTo(x1, y1 - Rr);
+    sh.absarc(x1 - Rr, y1 - Rr, Rr, 0, Math.PI / 2);
+    sh.lineTo(x0, y1);
+    sh.closePath();
+
+    const body = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(sh, { depth: H, bevelEnabled: false, curveSegments: 20 }),
+      mat(0xdce1e6, { roughness: 0.42, metalness: 0.28 })
+    );
+    body.rotation.x = -Math.PI / 2; body.castShadow = true; body.receiveShadow = true;
+
+    const glassBand = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(sh, { depth: 4.5, bevelEnabled: false, curveSegments: 20 }),
+      mat(0x334155, { roughness: 0.18, metalness: 0.55 })
+    );
+    glassBand.rotation.x = -Math.PI / 2;
+    glassBand.scale.set(1.004, 1.004, 1);
+    glassBand.position.y = 0.02;
+
+    const grp = new THREE.Group();
+    grp.add(body, glassBand);
+    grp.position.copy(hubTermC);
+    grp.rotation.y = rotA;
+    scene.add(grp);
+
+    const signTex = canvasTex(1024, 160, (c, w, h) => {
+      c.clearRect(0, 0, w, h);
+      c.fillStyle = '#1b55ad';
+      c.font = 'bold 100px "PingFang SC",sans-serif';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('江南交通换乘枢纽', w / 2, h / 2 + 4);
+    });
+    const signMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(34, 5.3),
+      new THREE.MeshBasicMaterial({ map: signTex, transparent: true, side: THREE.DoubleSide })
+    );
+    const eastFace = V(x1 + 0.2, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotA);
+    signMesh.position.copy(hubTermC).add(eastFace).setY(11.2);
+    signMesh.rotation.y = rotA + Math.PI / 2;
+    scene.add(signMesh);
+  })();
+
+  // 轨道长生桥站（终点站台 + 黄色公交停靠标线 + 多线站牌）
+  addPlatformCanopy(fB(sStopCSQ, B_W / 2 + 2.2), dB, 24, '轨道长生桥站', '179 路 · 可换乘轨道6号线');
+  lineB(sStopCSQ - 15, sStopCSQ + 11, B_LANE - 1.85, LINE_Y, 1.2, 0.8, 0.14);
+  lineB(sStopCSQ - 15, sStopCSQ + 11, B_LANE + 1.65, LINE_Y, 1.2, 0.8, 0.14);
+  (function buildCSQSign() {
+    const pos = fB(sStopCSQ + 9, B_W / 2 + 1.1);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.0, 8), mat(0x64748b, { metalness: 0.4 }));
+    pole.position.copy(pos).setY(1.5); scene.add(pole);
+    const tex = canvasTex(384, 480, (c, w, h) => {
+      c.fillStyle = '#1652a0'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#f59e0b'; c.fillRect(0, 0, w, 12);
+      c.fillStyle = '#fff'; c.font = 'bold 42px "PingFang SC",sans-serif'; c.textAlign = 'center';
+      c.fillText('轨道长生桥', w / 2, 66);
+      c.fillStyle = '#93c5fd'; c.font = '24px "PingFang SC",sans-serif';
+      c.fillText('公交停靠站', w / 2, 102);
+      const lines = ['179 路', '176 路', '177 路', '178 路', '158 路', '393 路'];
+      lines.forEach((l, i) => {
+        c.fillStyle = i === 0 ? '#fbbf24' : '#f8fafc';
+        c.font = i === 0 ? 'bold 34px "PingFang SC",sans-serif' : '28px "PingFang SC",sans-serif';
+        c.fillText(l, i % 2 ? w * 0.72 : w * 0.28, 175 + Math.floor(i / 2) * 86);
+      });
+    });
+    addSignBoard(tex, 1.45, 1.8, pos.clone().setY(2.3), nB.clone().negate());
+  })();
+
+  // 轨道 6 号线「长生桥站」地面玻璃出入口（灯2 西南角）
+  (function buildMetroEntrance() {
+    const p = fA(aX0 - 19, A_WIDE + 6.5);
+    const d = nA.clone().negate();
+    const g = new THREE.Group();
+    const glass = new THREE.MeshStandardMaterial({ color: 0xa2c6da, transparent: true, opacity: 0.46, roughness: 0.12, metalness: 0.35 });
+    const frame = mat(0xdce2e8, { metalness: 0.45, roughness: 0.35 });
+    const back = new THREE.Mesh(new THREE.BoxGeometry(9.0, 3.2, 0.22), frame); back.position.set(0, 1.6, -2.2); g.add(back);
+    [-4.5, 4.5].forEach(x => { const s = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.2, 4.4), glass); s.position.set(x, 1.6, 0); g.add(s); });
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.28, 5.0), glass); roof.position.set(0, 3.35, 0); roof.rotation.x = 0.1; g.add(roof);
+    const mTex = canvasTex(256, 256, (c, w, h) => {
+      c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#189e49'; c.beginPath(); c.arc(128, 100, 68, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#ffffff'; c.font = 'bold 92px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('6', 128, 104);
+      c.fillStyle = '#1e293b'; c.font = 'bold 38px "PingFang SC",sans-serif'; c.fillText('长生桥站', 128, 214);
+    });
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4.3, 0.45), frame); col.position.set(5.6, 2.15, 1.7); g.add(col);
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), new THREE.MeshBasicMaterial({ map: mTex, side: THREE.DoubleSide }));
+    sg.position.set(5.6, 4.55, 1.95); g.add(sg);
+    g.position.copy(p).setY(WALK_Y);
+    g.rotation.y = Math.atan2(d.x, d.z);
+    scene.add(g);
+  })();
+
+  // 灯2 进口道龙门指路牌（左 左 直 右：石塔立交 / 通汇路 / 兴塘路）
+  (function buildOverheadSign() {
+    const sG = Math.max(aD + 6, aStop2 - 54);
+    const poleMat = mat(0x7c8791, { metalness: 0.5, roughness: 0.4 });
+    const tex = canvasTex(1024, 290, (g, w, h) => {
+      g.fillStyle = '#1854b4'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#fff'; g.lineWidth = 10; g.strokeRect(10, 10, w - 20, h - 20);
+      g.lineWidth = 15; g.lineCap = 'round';
+      [128, 384, 640, 896].forEach((x, i) => {
+        g.beginPath(); g.moveTo(x, 200); g.lineTo(x, 78);
+        if (i < 2) {
+          g.lineTo(x - 66, 78); g.stroke();
+          g.beginPath(); g.moveTo(x - 90, 78); g.lineTo(x - 52, 50); g.lineTo(x - 52, 106); g.closePath();
+          g.fillStyle = '#fff'; g.fill();
+        } else if (i === 3) {
+          g.lineTo(x + 66, 78); g.stroke();
+          g.beginPath(); g.moveTo(x + 90, 78); g.lineTo(x + 52, 50); g.lineTo(x + 52, 106); g.closePath();
+          g.fillStyle = '#fff'; g.fill();
+        } else {
+          g.stroke();
+          g.beginPath(); g.moveTo(x, 40); g.lineTo(x - 28, 82); g.lineTo(x + 28, 82); g.closePath();
+          g.fillStyle = '#fff'; g.fill();
+        }
+      });
+      g.beginPath(); g.moveTo(512, 28); g.lineTo(512, 262); g.lineWidth = 5; g.stroke();
+      g.fillStyle = '#fff'; g.font = 'bold 50px "PingFang SC",sans-serif'; g.textAlign = 'center';
+      g.fillText('石塔立交', 256, 256);
+      g.font = 'bold 42px "PingFang SC",sans-serif';
+      g.fillText('通汇路', 640, 256);
+      g.fillText('兴塘路', 896, 256);
+    });
+    const base = fA(sG, A_WIDE + 1.2);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 8.2, 10), poleMat);
+    pole.position.copy(base).setY(4.1); pole.castShadow = true; scene.add(pole);
+    const armLen = A_WIDE + 0.4;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, armLen), poleMat);
+    arm.position.copy(fA(sG, A_WIDE + 1.2 - armLen / 2)).setY(7.9);
+    arm.rotation.y = rotA; scene.add(arm);
+    addSignBoard(tex, 11.6, 3.3, fA(sG - 0.24, 7.5).setY(6.55), dA.clone().negate());
+  })();
+
+  // =========================================================================
+  // 7. 悬臂式红绿灯 + 3D 实时 LED 倒计时屏（灯1 & 灯2 及交叉方向）
+  // =========================================================================
+  const lampGroups = { light1: [], light1x: [], light2: [], light2x: [] };
+  const countdownScreens = { light1: [], light2: [] };
+  const poleMat = mat(0x7b8590, { metalness: 0.52, roughness: 0.42 });
+
+  function addTrafficSignal(poleBase, armDir, armLen, faceDir, groupKey) {
+    const grp = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.21, 7.2, 10), poleMat);
+    pole.position.copy(poleBase).setY(3.6); pole.castShadow = true; grp.add(pole);
+
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, armLen, 8), poleMat);
+    arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), armDir.clone().normalize());
+    arm.position.copy(poleBase.clone().add(armDir.clone().multiplyScalar(armLen * 0.5))).setY(6.9);
+    grp.add(arm);
+
+    const headPos = poleBase.clone().add(armDir.clone().multiplyScalar(armLen)).setY(5.95);
+    const hg = new THREE.Group();
+    hg.position.copy(headPos);
+    hg.lookAt(headPos.clone().add(faceDir));
+
+    // 灯箱外壳 + 遮阳帽檐
+    hg.add(new THREE.Mesh(new THREE.BoxGeometry(0.96, 2.65, 0.62), mat(0x161b22, { roughness: 0.6 })));
+    const hanger = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.72, 6), poleMat);
+    hanger.position.y = 1.65; hg.add(hanger);
+
+    const lamps = {};
+    const specs = [
+      { key: 'red',   col: 0xff3b3b, y:  0.82 },
+      { key: 'amber', col: 0xffbf24, y:  0.00 },
+      { key: 'green', col: 0x22e574, y: -0.82 }
+    ];
+    specs.forEach(({ key, col, y }) => {
+      const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.32, 14, 1, true, -Math.PI * 0.5, Math.PI), mat(0x161b22));
+      visor.rotation.x = Math.PI / 2;
+      visor.rotation.z = Math.PI / 2;
+      visor.position.set(0, y + 0.02, 0.44);
+      hg.add(visor);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.28, 18), new THREE.MeshBasicMaterial({ color: 0x1e242b }));
+      lens.position.set(0, y, 0.32);
+      hg.add(lens);
+      lamps[key] = { mesh: lens, activeHex: col };
+    });
+
+    // LED 数字倒计时屏（面向公交车方向的主信号灯）
+    if (countdownScreens[groupKey]) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const tex = new THREE.CanvasTexture(c);
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(1.12, 1.12, 0.42), mat(0x161b22));
+      housing.position.set(1.08, 0.05, 0);
+      hg.add(housing);
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.98), new THREE.MeshBasicMaterial({ map: tex }));
+      screen.position.set(1.08, 0.05, 0.22);
+      hg.add(screen);
+      countdownScreens[groupKey].push({ ctx: c.getContext('2d'), tex, lastKey: '' });
+    }
+
+    grp.add(hg);
+    lampGroups[groupKey].push(lamps);
+    scene.add(grp);
+    return grp;
+  }
+
+  // 灯1：出口路口对侧悬臂灯（面向出站公交），以及水云路东西向交叉灯
+  addTrafficSignal(
+    SL1.clone().add(dirExit.clone().multiplyScalar(1.5 + A_W + 2.2)).add(nExit.clone().multiplyScalar(5.5)),
+    nExit.clone().negate(), 5.5, dirExit.clone().negate(), 'light1'
+  );
+  addTrafficSignal(fA(aJ + 6, A_W / 2 + 2.0), nA.clone().negate(), A_W / 2 + 2.0 - 3.75, dA.clone().negate(), 'light1x');
+  addTrafficSignal(fA(aJ - 12, -(A_W / 2 + 2.0)), nA.clone(), A_W / 2 + 2.0 - 3.75, dA.clone(), 'light1x');
+
+  // 灯2：长生桥大路口（水云路东行主灯 + 对向灯 + 通江大道南北向交叉灯）
+  addTrafficSignal(fA(aC + B_W / 2 + 2.2, A_W / 2 + 2.2), nA.clone().negate(), A_W / 2 + 2.2 - 3.75, dA.clone().negate(), 'light2');
+  addTrafficSignal(fA(aC - B_W / 2 - 2.2, -(A_W / 2 + 2.2)), nA.clone(), A_W / 2 + 2.2 - 3.75, dA.clone(), 'light2');
+  addTrafficSignal(fB(A_W / 2 + 2.2, B_W / 2 + 2.2), nB.clone().negate(), B_W / 2 + 2.2 - 11.0, dB.clone().negate(), 'light2x');
+  addTrafficSignal(fB(-(A_WIDE + 2.2), -(B_W / 2 + 2.2)), nB.clone(), B_W / 2 + 2.2 - 11.0, dB.clone(), 'light2x');
+
+  function updateSignalVisuals(groupKey, activeColor) {
+    for (const lamps of lampGroups[groupKey]) {
+      for (const c of ['red', 'amber', 'green']) {
+        lamps[c].mesh.material.color.setHex(c === activeColor ? lamps[c].activeHex : 0x1e242b);
+      }
+    }
+  }
+  function updateCountdown3D(id, info) {
+    const val = Math.max(0, Math.ceil(info.remain));
+    const txt = val > 99 ? String(val) : String(val).padStart(2, '0');
+    const col = info.color === 'red' ? '#ff4444' : info.color === 'amber' ? '#ffbf24' : '#22e574';
+    const key = txt + col;
+    for (const scr of countdownScreens[id]) {
+      if (scr.lastKey === key) continue;
+      scr.lastKey = key;
+      const g = scr.ctx;
+      g.fillStyle = '#090d12';
+      g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = 'rgba(255,255,255,0.08)';
+      g.lineWidth = 4;
+      g.strokeRect(4, 4, 120, 120);
+      g.fillStyle = col;
+      g.font = val > 99 ? 'bold 58px Menlo,monospace' : 'bold 74px Menlo,monospace';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(txt, 64, 68);
+      scr.tex.needsUpdate = true;
+    }
+  }
+
+  // =========================================================================
+  // 8. 街道设施（行道树、路灯、人行道护栏）与适度城市建筑背景
+  // =========================================================================
+  (function buildStreetscape() {
+    const treePts = [];
+    const addTrees = (fn, s0, s1, off, step) => {
+      for (let s = s0; s <= s1; s += step) treePts.push(fn(s + (rng() - 0.5) * 1.4, off));
+    };
+    addTrees(fA, aStart + 6, aJ - 9, -A_W / 2 - 1.6, 10);
+    addTrees(fA, aJ + 9, aEnt - 9, -A_W / 2 - 1.6, 10);
+    addTrees(fA, aEnt + 9, aX0 - 8, -A_W / 2 - 1.6, 10);
+    for (let s = aStart + 6; s <= aX0 - 10; s += 9.5) treePts.push(fA(s, eastEdgeA(s) + 1.15));
+    addTrees(fA, aEastZebraOuter + 6, aEnd - 6, A_W / 2 + 1.8, 10);
+    addTrees(fA, aEastZebraOuter + 6, aEnd - 6, -A_W / 2 - 1.8, 10);
+    medSegs.forEach(([s0, s1]) => {
+      [1, -1].forEach(k => {
+        for (let s = s0 + 8; s <= s1 - 8; s += 11) {
+          if (k > 0 && Math.abs(s - sStopCSQ) < 16) continue;
+          treePts.push(fB(s, k * (B_W / 2 + 4.8)));
+        }
+      });
+    });
+
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.15, 0.21, 3.0, 6), mat(0x5e4a38), treePts.length);
+    const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.3, 1), mat(0xffffff, { flatShading: true }), treePts.length);
+    treePts.forEach((p, i) => {
+      const sc = 0.8 + rng() * 0.45;
+      dummy.position.copy(p).setY(1.5 * sc + WALK_Y);
+      dummy.scale.set(1, sc, 1); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+      trunks.setMatrixAt(i, dummy.matrix);
+      dummy.position.setY(3.0 * sc + 1.45 + WALK_Y);
+      dummy.scale.set(sc, sc * 0.88, sc); dummy.rotation.y = rng() * 6; dummy.updateMatrix();
+      crowns.setMatrixAt(i, dummy.matrix);
+      crowns.setColorAt(i, col.setHSL(0.28 + rng() * 0.05, 0.36, 0.29 + rng() * 0.08));
+    });
+    crowns.castShadow = true;
+    scene.add(trunks, crowns);
+
+    // 路灯（通江大道沿线带重庆风格双面红旗装饰）
+    const lampM = mat(0xdce2e8, { metalness: 0.35, roughness: 0.4 });
+    const flagM = new THREE.MeshStandardMaterial({ color: 0xc82b24, side: THREE.DoubleSide, roughness: 0.8 });
+    const lamps = [];
+    medSegs.forEach(([s0, s1]) => {
+      for (let s = s0 + 10; s <= s1 - 10; s += 20) {
+        lamps.push({ p: fB(s, B_W / 2 + 0.8), arm: nB.clone().negate(), flag: true });
+        lamps.push({ p: fB(s, -(B_W / 2 + 0.8)), arm: nB.clone(), flag: true });
+      }
+    });
+    for (let s = aStart + 14; s <= aX0 - 14; s += 32) {
+      lamps.push({ p: fA(s, eastEdgeA(s) + 2.2), arm: nA.clone().negate(), flag: false });
+    }
+    lamps.forEach(({ p, arm, flag }) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 9.6, 8), lampM);
+      pole.position.copy(p).setY(4.8); scene.add(pole);
+      const a = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 2.2), lampM);
+      a.position.copy(p.clone().add(arm.clone().multiplyScalar(1.1))).setY(9.5);
+      a.rotation.y = Math.atan2(arm.x, arm.z); scene.add(a);
+      if (flag) {
+        const side = V(arm.z, -arm.x);
+        [-0.42, 0.42].forEach(dx => {
+          const f = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 1.2), flagM);
+          f.position.copy(p.clone().add(side.clone().multiplyScalar(dx))).setY(5.5);
+          f.rotation.y = Math.atan2(arm.x, arm.z) + Math.PI / 2;
+          scene.add(f);
+        });
+      }
+    });
+
+    // 人行道护栏
+    const fenceSegs = [
+      [fB(A_W / 2 + 8, B_W / 2 + 0.55), fB(sStopCSQ - 15, B_W / 2 + 0.55)],
+      [fB(sStopCSQ + 14, B_W / 2 + 0.55), fB(bEnd - 10, B_W / 2 + 0.55)],
+      [fA(aX0 - 46, A_WIDE + 0.55), fA(aX0 - 6, A_WIDE + 0.55)]
+    ];
+    const posts = [], rails = [];
+    fenceSegs.forEach(([a, b]) => {
+      const L = a.distanceTo(b);
+      if (L < 2) return;
+      const d = b.clone().sub(a).normalize();
+      const n = Math.ceil(L / 2.6);
+      for (let i = 0; i <= n; i++) posts.push(a.clone().lerp(b, i / n));
+      for (let i = 0; i < n; i++) rails.push({ p: a.clone().lerp(b, (i + 0.5) / n), len: L / n, d });
+    });
+    const postIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.08, 1.05, 0.08), mat(0x3f4750), posts.length);
+    posts.forEach((p, i) => {
+      dummy.position.copy(p).setY(WALK_Y + 0.52); dummy.scale.set(1, 1, 1); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+      postIM.setMatrixAt(i, dummy.matrix);
+    });
+    scene.add(postIM);
+    const railIM = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.06, 0.05), mat(0x3f4750), rails.length * 2);
+    rails.forEach((r, i) => {
+      [0.35, 1.0].forEach((h, k) => {
+        dummy.position.copy(r.p).setY(WALK_Y + h);
+        dummy.scale.set(r.len, 1, 1); dummy.rotation.set(0, yawOf(r.d), 0); dummy.updateMatrix();
+        railIM.setMatrixAt(i * 2 + k, dummy.matrix);
+      });
+    });
+    scene.add(railIM);
+  })();
+
+  // 克制、贴合实景的沿街体块（避免视觉杂乱的“盒子森林”）
+  (function buildContextualArchitecture() {
+    function facadeTex(kind) {
+      const P = {
+        res:     ['#ddd6c7', '#5a6670', 4, 4],
+        res2:    ['#ccd1d4', '#55616b', 4, 4],
+        office:  ['#3c566c', '#88a8c0', 6, 4],
+        classic: ['#eee8da', '#697782', 3, 3],
+        podium:  ['#a8a298', '#3c464f', 3, 2]
+      }[kind];
+      return canvasTex(128, 128, (g, w, h) => {
+        g.fillStyle = P[0]; g.fillRect(0, 0, w, h);
+        const cw = w / P[2], rh = h / P[3];
+        g.fillStyle = P[1];
+        for (let i = 0; i < P[2]; i++) {
+          for (let j = 0; j < P[3]; j++) {
+            if (kind === 'classic') {
+              g.beginPath();
+              g.moveTo(i * cw + cw * 0.25, j * rh + rh * 0.84);
+              g.lineTo(i * cw + cw * 0.25, j * rh + rh * 0.45);
+              g.arc(i * cw + cw * 0.5, j * rh + rh * 0.45, cw * 0.25, Math.PI, 0);
+              g.lineTo(i * cw + cw * 0.75, j * rh + rh * 0.84);
+              g.fill();
+            } else if (kind === 'office') {
+              g.fillRect(i * cw + 2, j * rh + 2, cw - 4, rh - 4);
+            } else {
+              g.fillRect(i * cw + cw * 0.2, j * rh + rh * 0.28, cw * 0.6, rh * 0.46);
+            }
+          }
+        }
+      });
+    }
+    const FAC = {};
+    ['res', 'res2', 'office', 'classic', 'podium'].forEach(k => { FAC[k] = facadeTex(k); });
+    const TILE = { res: 12, res2: 12, office: 14, classic: 12, podium: 9 };
+    const roofM = mat(0x9ca0a4);
+
+    function addBuilding(center, w, d, h, rot, kind) {
+      const t = FAC[kind].clone();
+      t.needsUpdate = true;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(Math.max(1, Math.round((w + d) / 2 / TILE[kind])), Math.max(1, Math.round(h / TILE[kind])));
+      const side = mat(0xffffff, { map: t, roughness: kind === 'office' ? 0.32 : 0.85, metalness: kind === 'office' ? 0.26 : 0.02 });
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [side, side, roofM, roofM, side, side]);
+      m.position.copy(center).setY(h / 2);
+      m.rotation.y = rot;
+      m.castShadow = true; m.receiveShadow = true;
+      scene.add(m);
+      return m;
+    }
+
+    // 水云路南侧底商 + 住宅轮廓
+    for (let s = aJ - 55, i = 0; s < aX0 - 65; s += 50, i++) {
+      const o = eastEdgeA(s) + 10.5;
+      addBuilding(fA(s, o + 6.5), 40, 12, 7.5, rotA, 'podium');
+      addBuilding(fA(s, o + 27), 24, 18, 52 + (i % 2) * 16, rotA, i % 2 ? 'res' : 'res2');
+    }
+    // 路口东南角建筑 + 长生桥站东侧拱窗白楼与现代写字楼
+    addBuilding(fA(aC + B_W / 2 + 20, A_W / 2 + 24), 18, 36, 15, rotA, 'podium');
+    addBuilding(fA(aC + B_W / 2 + 48, A_W / 2 + 32), 24, 22, 68, rotA, 'res');
+    addBuilding(fB(sStopCSQ - 4, B_W / 2 + 22), 42, 20, 15, rotB, 'classic');
+    addBuilding(fB(sStopCSQ + 68, B_W / 2 + 26), 34, 24, 58, rotB, 'office');
+    // 通江大道西侧远景写字楼
+    addBuilding(fB(sStopCSQ + 35, -(B_W / 2 + 32)), 30, 22, 46, rotB, 'office');
+    addBuilding(fB(-75, -(B_W / 2 + 32)), 32, 24, 40, rotB, 'res2');
+  })();
+
+  // =========================================================================
+  // 9. 重庆 179 路公交车模型（含旋转车轮、刹车灯、转向灯、LED 路牌）与场站静置车
+  // =========================================================================
+  function makeRouteTex(txt, small) {
+    return canvasTex(small ? 128 : 384, 64, (g, w, h) => {
+      g.fillStyle = '#0e1116'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#ff9f1c';
+      g.font = small ? 'bold 44px Menlo,monospace' : 'bold 34px "PingFang SC",Menlo,sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(txt, w / 2, h / 2 + 2);
+    });
+  }
+
+  function createBusModel({ bodyColor, bandColor, roofColor, frontText, rearText, isHero = false }) {
+    const g = new THREE.Group();
+    const L = 11.5, W = 2.52, y0 = 0.36;
+
+    const bodyM = mat(bodyColor, { roughness: 0.42, metalness: 0.12 });
+    const roofM = mat(roofColor, { roughness: 0.48, metalness: 0.08 });
+    const glassM = mat(0x1f2d3a, { roughness: 0.14, metalness: 0.55 });
+    const bandM = mat(bandColor, { roughness: 0.45 });
+
+    // 主车身结构
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(L, 1.18, W), bodyM);
+    lower.position.y = y0 + 0.59; lower.castShadow = true; lower.receiveShadow = true; g.add(lower);
+
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(L - 0.08, 1.18, W - 0.06), glassM);
+    glass.position.y = y0 + 1.77; glass.castShadow = true; g.add(glass);
+
+    // 侧窗立柱增强层次感
+    const pillarM = mat(0x131b24, { roughness: 0.5 });
+    for (let x = -4.2; x <= 4.2; x += 2.1) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.18, W - 0.02), pillarM);
+      p.position.set(x, y0 + 1.77, 0); g.add(p);
+    }
+
+    const top = new THREE.Mesh(new THREE.BoxGeometry(L, 0.42, W), roofM);
+    top.position.y = y0 + 2.57; top.castShadow = true; g.add(top);
+
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(L + 0.03, 0.28, W + 0.03), bandM);
+    stripe.position.y = y0 + 0.96; g.add(stripe);
+
+    // 车顶空调与前后保险杠
+    const ac = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.34, 1.72), mat(0xe2e6ea, { roughness: 0.5 }));
+    ac.position.set(-0.6, y0 + 2.94, 0); ac.castShadow = true; g.add(ac);
+
+    const bumperM = mat(0x222933, { roughness: 0.7 });
+    [L / 2 + 0.04, -L / 2 - 0.04].forEach(x => {
+      const bm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.32, W + 0.04), bumperM);
+      bm.position.set(x, y0 + 0.2, 0); g.add(bm);
+    });
+
+    // 前后 LED 路牌
+    if (frontText) {
+      const fBoard = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.36), new THREE.MeshBasicMaterial({ map: makeRouteTex(frontText, false) }));
+      fBoard.position.set(L / 2 + 0.015, y0 + 2.28, 0);
+      fBoard.rotation.y = Math.PI / 2;
+      g.add(fBoard);
+    }
+    if (rearText) {
+      const rBoard = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.36), new THREE.MeshBasicMaterial({ map: makeRouteTex(rearText, true) }));
+      rBoard.position.set(-L / 2 - 0.015, y0 + 2.26, 0);
+      rBoard.rotation.y = -Math.PI / 2;
+      g.add(rBoard);
+    }
+
+    // 车轮与轮毂
+    const tireM = mat(0x1b1e22, { roughness: 0.85 });
+    const rimM = mat(0xb8c2cc, { metalness: 0.65, roughness: 0.3 });
+    const wheels = [];
+    for (const x of [-L * 0.29, L * 0.30]) {
+      for (const z of [-W / 2 + 0.14, W / 2 - 0.14]) {
+        const wg = new THREE.Group();
+        wg.position.set(x, 0.5, z);
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.32, 18), tireM);
+        tire.rotation.x = Math.PI / 2; wg.add(tire);
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.34, 10), rimM);
+        rim.rotation.x = Math.PI / 2; wg.add(rim);
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.35), mat(0x475569));
+        wg.add(spoke);
+        g.add(wg);
+        wheels.push(wg);
+      }
+    }
+
+    // 前照灯、刹车灯、左右转向灯（主角车支持实时亮灭）
+    const parts = { group: g, wheels, brakeMats: [], leftBlinkMats: [] };
+    if (isHero) {
+      // 后视镜
+      [-1, 1].forEach(side => {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.06, 0.25), pillarM);
+        arm.position.set(L / 2 - 0.1, y0 + 1.85, side * (W / 2 + 0.12)); g.add(arm);
+        const mir = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.36, 0.14), pillarM);
+        mir.position.set(L / 2 + 0.06, y0 + 1.72, side * (W / 2 + 0.24)); g.add(mir);
+      });
+      // 前大灯
+      const headM = new THREE.MeshBasicMaterial({ color: 0xfff8dc });
+      [-0.86, 0.86].forEach(z => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.38), headM);
+        hl.position.set(L / 2 + 0.01, y0 + 0.56, z); g.add(hl);
+      });
+      // 后刹车灯
+      [-0.9, 0.9].forEach(z => {
+        const bm = new THREE.MeshBasicMaterial({ color: 0x5c1414 });
+        const bl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.42), bm);
+        bl.position.set(-L / 2 - 0.01, y0 + 0.62, z); g.add(bl);
+        parts.brakeMats.push(bm);
+      });
+      // 左侧转向灯（前后）
+      [L / 2 + 0.01, -L / 2 - 0.01].forEach(x => {
+        const tm = new THREE.MeshBasicMaterial({ color: 0x5e3b09 });
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.22), tm);
+        tl.position.set(x, y0 + 0.85, -W / 2 + 0.26); g.add(tl);
+        parts.leftBlinkMats.push(tm);
+      });
+    }
+    return parts;
+  }
+
+  function makeCarMesh(color) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.72, 1.82), mat(color, { roughness: 0.42, metalness: 0.18 }));
+    body.position.y = 0.56; body.castShadow = true; g.add(body);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.58, 1.56), mat(0x283440, { roughness: 0.2, metalness: 0.4 }));
+    cabin.position.set(-0.18, 1.18, 0); cabin.castShadow = true; g.add(cabin);
+    const wm = mat(0x1a1d21);
+    for (const x of [-1.3, 1.3]) for (const z of [-0.85, 0.85]) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 10), wm);
+      w.rotation.x = Math.PI / 2; w.position.set(x, 0.32, z); g.add(w);
+    }
+    return g;
+  }
+
+  // 主角 179 路公交车
+  const heroBus = createBusModel({
+    bodyColor: 0x7cb9dc,
+    bandColor: 0x165a96,
+    roofColor: 0xf1f5f4,
+    frontText: '179 江南枢纽→长生桥',
+    rearText: '179',
+    isHero: true
+  });
+  scene.add(heroBus.group);
+
+  // 枢纽场内停放的白绿公交车 + 长生桥站前方重庆黄色出租车
+  [17, 30].forEach((o, i) => {
+    [-12, 11].forEach((dx, j) => {
+      if ((i + j) % 3 === 1) return;
+      const b = createBusModel({ bodyColor: 0xeaf0ec, bandColor: 0x2d9458, roofColor: 0xf1f5f4, frontText: '', rearText: '' });
+      b.group.position.copy(yardCenter.clone().add(sideYard.clone().multiplyScalar(o)).add(dirYard.clone().multiplyScalar(dx)));
+      b.group.rotation.y = yawOf(dirYard);
+      scene.add(b.group);
+    });
+  });
+  [21, 27.5, 34].forEach(ds => {
+    const taxi = makeCarMesh(0xf2be22);
+    taxi.position.copy(fB(sStopCSQ + ds, B_W / 2 - 1.6));
+    taxi.rotation.y = rotB;
+    scene.add(taxi);
+  });
+
+  // 少量对向/横向环境车流（严格处于非公交车道，遵守交叉方向红绿灯，增加路口生机）
+  const ambientCars = [];
+  (function initAmbientTraffic() {
+    const carPalette = [0xf1f5f9, 0xcbd5e1, 0x334155, 0x991b1b, 0x1d4ed8, 0xf2be22];
+    // 通江大道南行车道（西侧对向，绝对不与179路北行冲突）
+    for (let i = 0; i < 4; i++) {
+      const m = makeCarMesh(carPalette[i % carPalette.length]);
+      scene.add(m);
+      ambientCars.push({
+        mesh: m,
+        road: 'B_south',
+        laneOff: i % 2 === 0 ? -9.2 : -12.8,
+        s: bEnd - 20 - i * 68,
+        v: 8.5,
+        vMax: 8.5 + (i % 2) * 1.5,
+        stopS: A_W / 2 + 8.5
+      });
+    }
+    // 水云路西行车道（北侧对向，绝对不与179路东行冲突）
+    for (let i = 0; i < 3; i++) {
+      const m = makeCarMesh(carPalette[(i + 2) % carPalette.length]);
+      scene.add(m);
+      ambientCars.push({
+        mesh: m,
+        road: 'A_west',
+        laneOff: -5.4,
+        s: aEnd - 15 - i * 95,
+        v: 7.5,
+        vMax: 7.5 + (i % 2),
+        stopS: aC + B_W / 2 + 8.5
+      });
+    }
+  })();
+
+  // =========================================================================
+  // 10. 仿真状态机、信号相位与运动学引擎
+  // =========================================================================
+  const K = CONFIG.kinematics;
+  const sigRuntime = {
+    light1: { ...CONFIG.signals.light1, offset: CONFIG.signals.light1.initOffset },
+    light2: { ...CONFIG.signals.light2, offset: CONFIG.signals.light2.initOffset }
+  };
+
+  const sim = {
+    t: 0,               // 仿真经过秒数（驱动时钟与红绿灯）
+    paused: false,
+    speedMul: 1,
+    stage: 'standby',   // 'standby' | 'running' | 'arrived'
+    s: S_BAY,
+    v: 0,
+    a: 0,
+    tripStartT: null,
+    tripEndT: null,
+    wait1: 0,
+    wait2: 0,
+    stoppedAt: null,    // null | 'light1' | 'light2'
+    wheelAngle: 0
+  };
+
+  function getSignalState(id, t) {
+    const L = sigRuntime[id];
+    const x = ((t + L.offset) % L.cycle + L.cycle) % L.cycle;
+    if (x < L.green - L.amber) {
+      return { color: 'green', remain: L.green - x, frac: x / L.green, phaseLen: L.green };
+    }
+    if (x < L.green) {
+      return { color: 'amber', remain: L.green - x, frac: x / L.green, phaseLen: L.green };
+    }
+    return { color: 'red', remain: L.cycle - x, frac: (x - L.green) / L.red, phaseLen: L.red };
+  }
+
+  // 一键切换指定信号灯相位（绿 ↔ 红），方便评委快速测试红灯刹停与绿灯起步
+  function flipSignalPhase(id) {
+    const L = sigRuntime[id];
+    const cur = getSignalState(id, sim.t);
+    const targetX = cur.color === 'red' ? 2.0 : L.green + 2.0;
+    L.offset = ((targetX - sim.t) % L.cycle + L.cycle) % L.cycle;
+  }
+
+  function departBus() {
+    if (sim.stage === 'standby') {
+      sim.stage = 'running';
+      sim.tripStartT = sim.t;
+      if (sim.paused) togglePause(false);
+      updateControlButtons();
+    } else if (sim.stage === 'arrived') {
+      resetSimulation(true);
+    }
+  }
+
+  function resetSimulation(autoDepart = false) {
+    sim.t = 0;
+    sim.stage = autoDepart ? 'running' : 'standby';
+    sim.s = S_BAY;
+    sim.v = 0;
+    sim.a = 0;
+    sim.tripStartT = autoDepart ? 0 : null;
+    sim.tripEndT = null;
+    sim.wait1 = 0;
+    sim.wait2 = 0;
+    sim.stoppedAt = null;
+    sigRuntime.light1.offset = CONFIG.signals.light1.initOffset;
+    sigRuntime.light2.offset = CONFIG.signals.light2.initOffset;
+    if (sim.paused) togglePause(false);
+    updateControlButtons();
+  }
+
+  function togglePause(forceVal) {
+    sim.paused = typeof forceVal === 'boolean' ? forceVal : !sim.paused;
+    const btn = document.getElementById('pauseBtn');
+    const dot = document.getElementById('clockDot');
+    btn.textContent = sim.paused ? '▶ 继续' : '⏸ 暂停';
+    btn.classList.toggle('active', sim.paused);
+    dot.classList.toggle('paused', sim.paused);
+  }
+
+  function stepAmbientTraffic(dt) {
+    const l2xRed = getSignalState('light2', sim.t).color === 'green'; // 南北向与东西向互斥
+    const l2Red = getSignalState('light2', sim.t).color !== 'green';
+    for (const c of ambientCars) {
+      let mustStop = false;
+      if (c.road === 'B_south') {
+        const dist = c.s - c.stopS;
+        if (l2xRed && dist > 0 && dist < 24) mustStop = true;
+        c.v = mustStop ? Math.max(0, c.v - 3.5 * dt) : Math.min(c.vMax, c.v + 2.2 * dt);
+        c.s -= c.v * dt;
+        if (c.s < bStart + 10) c.s = bEnd - 10;
+        c.mesh.position.copy(fB(c.s, c.laneOff));
+        c.mesh.rotation.y = yawOf(dB.clone().negate());
+      } else if (c.road === 'A_west') {
+        const dist = c.s - c.stopS;
+        if (l2Red && dist > 0 && dist < 22) mustStop = true;
+        c.v = mustStop ? Math.max(0, c.v - 3.2 * dt) : Math.min(c.vMax, c.v + 2.0 * dt);
+        c.s -= c.v * dt;
+        if (c.s < aStart + 10) c.s = aEnd - 10;
+        c.mesh.position.copy(fA(c.s, c.laneOff));
+        c.mesh.rotation.y = yawOf(dA.clone().negate());
+      }
+    }
+  }
+
+  function stepSimulation(dt) {
+    sim.t += dt;
+    stepAmbientTraffic(dt);
+
+    if (sim.stage !== 'running') {
+      sim.a = 0;
+      sim.v = 0;
+      return;
+    }
+
+    const l1 = getSignalState('light1', sim.t);
+    const l2 = getSignalState('light2', sim.t);
+    const brakeDist = (sim.v * sim.v) / (2 * K.decel);
+
+    // 决定下一个必须停车目标（灯1红灯 / 灯2红灯 / 轨道长生桥终点站）
+    let targetS = S_CSQ;
+    let targetReason = 'station';
+
+    const canSafelyStop = (stopS) => {
+      const rem = stopS - sim.s;
+      return rem >= -0.2 && (rem >= brakeDist - 0.7 || sim.v < 0.8);
+    };
+
+    if (sim.s <= S_L1 + 0.25 && l1.color !== 'green' && canSafelyStop(S_L1)) {
+      targetS = S_L1;
+      targetReason = 'light1';
+    } else if (sim.s <= S_L2 + 0.25 && l2.color !== 'green' && canSafelyStop(S_L2)) {
+      targetS = S_L2;
+      targetReason = 'light2';
+    }
+
+    const rem = targetS - sim.s;
+
+    // 已经在停车线或终点站稳稳停住
+    if (rem <= 0.12 && sim.v < 0.25) {
+      sim.s = targetS;
+      sim.v = 0;
+      sim.a = 0;
+      if (targetReason === 'light1') {
+        sim.stoppedAt = 'light1';
+        sim.wait1 += dt;
+      } else if (targetReason === 'light2') {
+        sim.stoppedAt = 'light2';
+        sim.wait2 += dt;
+      } else {
+        sim.stoppedAt = null;
+        sim.stage = 'arrived';
+        sim.tripEndT = sim.t;
+        updateControlButtons();
+      }
+      return;
+    }
+
+    sim.stoppedAt = null;
+
+    // 运动学速度控制：匀加速 a=0.45 / 巡航 5.28 / 匀减速 d=0.55
+    if (rem <= brakeDist + 0.35) {
+      // 动态平滑制动，精确贴合停车线
+      const reqDecel = rem > 0.05 ? (sim.v * sim.v) / (2 * rem) : K.decel;
+      sim.a = -Math.min(K.decel * 1.35, Math.max(K.decel * 0.75, reqDecel));
+    } else if (sim.v < K.cruise) {
+      sim.a = K.accel;
+    } else {
+      sim.a = 0;
+    }
+
+    sim.v = Math.max(0, sim.v + sim.a * dt);
+    if (sim.a > 0) sim.v = Math.min(K.cruise, sim.v);
+    sim.s = Math.min(targetS, sim.s + sim.v * dt);
+    sim.wheelAngle += (sim.v * dt) / 0.5;
+  }
+
+  // =========================================================================
+  // 11. 相机系统（跟车 / 追尾 / 全景俯瞰 / 自由旋转缩放平移）
+  // =========================================================================
+  let camMode = 'follow';
+  const camButtons = [...document.querySelectorAll('#camBar button')];
+  function setCamMode(mode) {
+    camMode = mode;
+    camButtons.forEach(b => b.classList.toggle('active', b.dataset.cam === mode));
+  }
+  camButtons.forEach(b => b.addEventListener('click', () => setCamMode(b.dataset.cam)));
+
+  const orbit = {
+    theta: -0.95,
+    phi: 0.92,
+    radius: 72,
+    panOffset: V(0, 0, 0),
+    dragging: false,
+    panning: false,
+    lx: 0,
+    ly: 0
+  };
+  const overviewCenter = V(16, 4, 0);
+
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointerdown', e => {
+    orbit.dragging = true;
+    orbit.panning = (e.button === 2 || e.shiftKey);
+    orbit.lx = e.clientX;
+    orbit.ly = e.clientY;
+    if (camMode !== 'orbit') {
+      // 从当前视角平滑切入自由模式
+      const curTarget = camTgt.clone();
+      const offset = camera.position.clone().sub(curTarget);
+      orbit.radius = Math.max(18, Math.min(420, offset.length()));
+      orbit.phi = Math.max(0.16, Math.min(1.42, Math.acos(Math.max(-1, Math.min(1, offset.y / orbit.radius)))));
+      orbit.theta = Math.atan2(offset.z, offset.x);
+      orbit.panOffset.copy(curTarget).sub(sampleRoute(sim.s).p);
+      setCamMode('orbit');
+    }
+  });
+  window.addEventListener('pointerup', () => { orbit.dragging = false; orbit.panning = false; });
+  window.addEventListener('pointermove', e => {
+    if (!orbit.dragging) return;
+    const dx = e.clientX - orbit.lx;
+    const dy = e.clientY - orbit.ly;
+    orbit.lx = e.clientX;
+    orbit.ly = e.clientY;
+    if (orbit.panning) {
+      const fwd = new THREE.Vector3();
+      camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      const scale = orbit.radius * 0.0014;
+      orbit.panOffset.addScaledVector(right, -dx * scale).addScaledVector(fwd, dy * scale);
+    } else {
+      orbit.theta += dx * 0.0055;
+      orbit.phi = Math.max(0.16, Math.min(1.42, orbit.phi - dy * 0.0045));
+    }
+  });
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (camMode !== 'orbit') setCamMode('orbit');
+    orbit.radius = Math.max(16, Math.min(460, orbit.radius * (1 + e.deltaY * 0.001)));
+  }, { passive: false });
+
+  const camPos = new THREE.Vector3();
+  const camTgt = new THREE.Vector3();
+  let camInited = false;
+
+  function updateCamera(busPos, busDir, realDt) {
+    const side = rightOf(busDir);
+    let wantPos, wantTgt;
+
+    if (camMode === 'follow') {
+      wantPos = busPos.clone()
+        .addScaledVector(busDir, -24)
+        .addScaledVector(side, 13.5)
+        .setY(14.5);
+      wantTgt = busPos.clone().addScaledVector(busDir, 12).setY(2.6);
+    } else if (camMode === 'chase') {
+      wantPos = busPos.clone().addScaledVector(busDir, -22).setY(8.2);
+      wantTgt = busPos.clone().addScaledVector(busDir, 28).setY(3.2);
+    } else if (camMode === 'overview') {
+      wantPos = overviewCenter.clone().add(new THREE.Vector3(-40, 265, 225));
+      wantTgt = overviewCenter.clone().setY(0);
+    } else {
+      const anchor = busPos.clone().add(orbit.panOffset);
+      wantPos = anchor.clone().add(new THREE.Vector3(
+        Math.cos(orbit.theta) * Math.sin(orbit.phi) * orbit.radius,
+        Math.cos(orbit.phi) * orbit.radius,
+        Math.sin(orbit.theta) * Math.sin(orbit.phi) * orbit.radius
+      ));
+      wantPos.y = Math.max(2.0, wantPos.y);
+      wantTgt = anchor.clone().setY(2.2);
+    }
+
+    const alpha = camInited ? 1 - Math.exp(-realDt * 4.5) : 1;
+    camInited = true;
+    camPos.lerp(wantPos, alpha);
+    camTgt.lerp(wantTgt, alpha);
+    camera.position.copy(camPos);
+    camera.lookAt(camTgt);
+  }
+
+  // =========================================================================
+  // 12. 3D 投影标签与 HUD / 小地图更新
+  // =========================================================================
+  const worldTagDefs = [
+    { text: '江南枢纽 · 179 上客点', pos: bayC.clone().setY(5.6), cls: 'station' },
+    { text: '灯1 · 水云路出口',       pos: SL1.clone().setY(8.2), cls: 'signal', sigId: 'light1' },
+    { text: '灯2 · 长生桥路口',       pos: SL2.clone().setY(8.2), cls: 'signal', sigId: 'light2' },
+    { text: '轨道长生桥站',           pos: stStop.clone().setY(5.8), cls: 'station' }
+  ];
+  const worldTagsContainer = document.getElementById('worldTags');
+  const worldTagEls = worldTagDefs.map(def => {
+    const el = document.createElement('div');
+    el.className = 'wtag ' + def.cls;
+    el.innerHTML = `<span class="dot"></span><span>${def.text}</span>`;
+    worldTagsContainer.appendChild(el);
+    return el;
+  });
+  let showTags = true;
+
+  function fmtMMSS(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+  }
+  function fmtClock(t) {
+    const s = Math.floor(CONFIG.clockStartSec + t);
+    const hh = Math.floor(s / 3600) % 24;
+    const mm = Math.floor((s % 3600) / 60);
+    const ss = s % 60;
+    return [hh, mm, ss].map(n => String(n).padStart(2, '0')).join(':');
+  }
+
+  function updateControlButtons() {
+    const btn = document.getElementById('departBtn');
+    if (sim.stage === 'standby') {
+      btn.disabled = false;
+      btn.className = 'primary-depart pulse';
+      btn.textContent = '▶ 发 车（江南枢纽出发）';
+    } else if (sim.stage === 'running') {
+      btn.disabled = true;
+      btn.className = 'primary-depart';
+      btn.textContent = '● 179 路行驶中…';
+    } else {
+      btn.disabled = false;
+      btn.className = 'primary-depart arrived';
+      btn.textContent = '↺ 返回枢纽并重新发车';
+    }
+  }
+
+  const mmCanvas = document.getElementById('minimap');
+  const mmCtx = mmCanvas.getContext('2d');
+
+  // 预计算小地图固定包围盒（全局展示江南枢纽 → 长生桥全段）
+  const mmBounds = (() => {
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    route.forEach(r => {
+      minX = Math.min(minX, r.p.x); maxX = Math.max(maxX, r.p.x);
+      minZ = Math.min(minZ, r.p.z); maxZ = Math.max(maxZ, r.p.z);
+    });
+    const pad = 42;
+    minX -= pad; maxX += pad; minZ -= pad; maxZ += pad;
+    const scale = Math.min(mmCanvas.width / (maxX - minX), mmCanvas.height / (maxZ - minZ));
+    const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5;
+    return {
+      tx: x => mmCanvas.width * 0.5 + (x - cx) * scale,
+      tz: z => mmCanvas.height * 0.5 + (z - cz) * scale
+    };
+  })();
+
+  function drawMinimap(busPos, busDir, l1, l2) {
+    const c = mmCtx;
+    const W = mmCanvas.width, H = mmCanvas.height;
+    const { tx, tz } = mmBounds;
+
+    c.clearRect(0, 0, W, H);
+    c.fillStyle = '#0b1324';
+    c.fillRect(0, 0, W, H);
+
+    // 柔和网格
+    c.strokeStyle = 'rgba(148,163,184,0.08)';
+    c.lineWidth = 1;
+    for (let x = 40; x < W; x += 40) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+    for (let y = 40; y < H; y += 40) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+
+    // 主干道背景
+    c.lineCap = 'round';
+    c.strokeStyle = '#24344d';
+    c.lineWidth = 14;
+    c.beginPath(); c.moveTo(tx(Apt(aStart).x), tz(Apt(aStart).z)); c.lineTo(tx(Apt(aEnd).x), tz(Apt(aEnd).z)); c.stroke();
+    c.lineWidth = 22;
+    c.beginPath(); c.moveTo(tx(Bpt(bStart).x), tz(Bpt(bStart).z)); c.lineTo(tx(Bpt(bEnd).x), tz(Bpt(bEnd).z)); c.stroke();
+
+    // 179 路行车线
+    c.strokeStyle = 'rgba(245, 158, 11, 0.72)';
+    c.lineWidth = 4;
+    c.beginPath();
+    route.forEach((r, i) => i === 0 ? c.moveTo(tx(r.p.x), tz(r.p.z)) : c.lineTo(tx(r.p.x), tz(r.p.z)));
+    c.stroke();
+
+    // 起终点站标
+    const drawNode = (pt, fill, label, dy) => {
+      const x = tx(pt.x), y = tz(pt.z);
+      c.fillStyle = fill;
+      c.beginPath(); c.arc(x, y, 7, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#0b1324'; c.lineWidth = 2; c.stroke();
+      c.fillStyle = '#cbd5e1'; c.font = 'bold 18px "PingFang SC",sans-serif'; c.textAlign = 'center';
+      c.fillText(label, x, y + dy);
+    };
+    drawNode(bayC, '#38bdf8', '江南枢纽', -14);
+    drawNode(stStop, '#22c55e', '长生桥', -14);
+
+    // 双信号灯实时状态点
+    const sigColor = s => s.color === 'red' ? '#ef4444' : s.color === 'amber' ? '#f59e0b' : '#22c55e';
+    drawNode(SL1, sigColor(l1), '灯1', 22);
+    drawNode(SL2, sigColor(l2), '灯2', 22);
+
+    // 公交车实时箭头
+    const bx = tx(busPos.x), by = tz(busPos.z);
+    const ang = Math.atan2(busDir.z, busDir.x);
+    c.save();
+    c.translate(bx, by);
+    c.rotate(ang);
+    c.fillStyle = '#ffffff';
+    c.beginPath();
+    c.moveTo(11, 0); c.lineTo(-8, -7); c.lineTo(-4, 0); c.lineTo(-8, 7); c.closePath();
+    c.fill();
+    c.strokeStyle = '#38bdf8'; c.lineWidth = 2; c.stroke();
+    c.restore();
+  }
+
+  const milestoneEls = [...document.querySelectorAll('#milestoneList .ms-item')];
+
+  function updateHUD(busPos, busDir) {
+    const l1 = getSignalState('light1', sim.t);
+    const l2 = getSignalState('light2', sim.t);
+
+    // 更新 3D 信号灯与 3D 倒计时
+    updateSignalVisuals('light1', l1.color);
+    updateSignalVisuals('light1x', l1.color === 'red' ? (l1.remain <= 3 ? 'amber' : 'green') : 'red');
+    updateSignalVisuals('light2', l2.color);
+    updateSignalVisuals('light2x', l2.color === 'red' ? (l2.remain <= 3 ? 'amber' : 'green') : 'red');
+    updateCountdown3D('light1', l1);
+    updateCountdown3D('light2', l2);
+
+    // 顶部时钟
+    document.getElementById('simClock').textContent = fmtClock(sim.t);
+
+    // 左侧速度表与状态
+    const kmh = sim.v * 3.6;
+    document.getElementById('spdVal').textContent = kmh.toFixed(1);
+    const gaugeFrac = Math.min(1, kmh / 30);
+    document.getElementById('gaugeArc').style.strokeDashoffset = (284 * (1 - gaugeFrac)).toFixed(1);
+    document.getElementById('accVal').textContent = (sim.a >= 0 ? '+' : '') + sim.a.toFixed(2) + ' m/s²';
+    document.getElementById('distLabel').textContent = `${Math.round(sim.s)} / ${Math.round(S_CSQ)} m`;
+    document.getElementById('distBar').style.width = (100 * sim.s / S_CSQ).toFixed(1) + '%';
+
+    const elapsed = sim.tripStartT === null ? 0 : ((sim.tripEndT !== null ? sim.tripEndT : sim.t) - sim.tripStartT);
+    document.getElementById('tripTimer').textContent = fmtMMSS(elapsed);
+    document.getElementById('wait1Val').textContent = Math.round(sim.wait1) + ' s';
+    document.getElementById('wait2Val').textContent = Math.round(sim.wait2) + ' s';
+
+    // 状态胶囊与底部提示条
+    const chip = document.getElementById('stateChip');
+    const banner = document.getElementById('statusBanner');
+    const bannerDot = document.getElementById('bannerDot');
+    const bannerText = document.getElementById('bannerText');
+
+    if (sim.stage === 'standby') {
+      chip.className = 'state-chip standby';
+      chip.textContent = '● 上客点待命 · 等待发车';
+      banner.classList.remove('hidden');
+      bannerDot.style.background = '#f59e0b';
+      bannerText.textContent = '179 路停靠江南枢纽上客点，点击左侧「发车」开始向轨道长生桥行驶';
+    } else if (sim.stage === 'arrived') {
+      chip.className = 'state-chip arrived';
+      chip.textContent = '✓ 已到达轨道长生桥站';
+      banner.classList.remove('hidden');
+      bannerDot.style.background = '#22c55e';
+      bannerText.textContent = `已到达轨道长生桥站 · 本段用时 ${fmtMMSS(elapsed)}（灯1等 ${Math.round(sim.wait1)}s / 灯2等 ${Math.round(sim.wait2)}s）`;
+    } else if (sim.stoppedAt === 'light1') {
+      chip.className = 'state-chip stopped';
+      chip.textContent = '■ 灯1 红灯停车等候';
+      banner.classList.remove('hidden');
+      bannerDot.style.background = '#ef4444';
+      bannerText.textContent = `灯1（水云路出口）红灯停车线前等候 · 剩余 ${Math.ceil(l1.remain)} 秒转绿`;
+    } else if (sim.stoppedAt === 'light2') {
+      chip.className = 'state-chip stopped';
+      chip.textContent = '■ 灯2 红灯停车等候';
+      banner.classList.remove('hidden');
+      bannerDot.style.background = '#ef4444';
+      bannerText.textContent = `灯2（长生桥路口）红灯等候线前停车 · 剩余 ${Math.ceil(l2.remain)} 秒转绿`;
+    } else if (sim.a < -0.15) {
+      chip.className = 'state-chip';
+      chip.textContent = '▼ 平稳制动减速中';
+      banner.classList.add('hidden');
+    } else {
+      chip.className = 'state-chip';
+      chip.textContent = '▶ 正常行驶中';
+      banner.classList.add('hidden');
+    }
+
+    // 右侧双灯卡片
+    const updateSigCard = (n, info) => {
+      const txtMap = { green: '绿灯通行', amber: '黄灯警示', red: '红灯禁行' };
+      const colHex = { green: '#22c55e', amber: '#f59e0b', red: '#ef4444' }[info.color];
+      document.getElementById(`l${n}r`).classList.toggle('on', info.color === 'red');
+      document.getElementById(`l${n}a`).classList.toggle('on', info.color === 'amber');
+      document.getElementById(`l${n}g`).classList.toggle('on', info.color === 'green');
+      document.getElementById(`l${n}StateTxt`).textContent = txtMap[info.color];
+      document.getElementById(`l${n}StateTxt`).style.color = colHex;
+      const cdEl = document.getElementById(`l${n}Cd`);
+      cdEl.textContent = Math.ceil(info.remain) + 's';
+      cdEl.className = 'sig-cd ' + info.color;
+      const bar = document.getElementById(`l${n}Bar`);
+      bar.style.width = (100 * (1 - info.frac)).toFixed(1) + '%';
+      bar.style.background = colHex;
+    };
+    updateSigCard(1, l1);
+    updateSigCard(2, l2);
+
+    // 里程节点高亮
+    let curIdx = 0;
+    if (sim.stage === 'arrived') curIdx = 5;
+    else if (sim.stage === 'running') {
+      if (sim.s < S_L1 + 1) curIdx = 1;
+      else if (sim.s < S_DIV + 1) curIdx = 2;
+      else if (sim.s < S_L2 + 1) curIdx = 3;
+      else curIdx = 4;
+    }
+    const phaseShortNames = ['待命候发', '出站 → 灯1', '水云路东行', '接近灯2', '左转 → 长生桥', '已到站'];
+    document.getElementById('phaseShort').textContent = phaseShortNames[curIdx];
+    milestoneEls.forEach((el, i) => {
+      el.classList.toggle('done', i < curIdx);
+      el.classList.toggle('active', i === curIdx);
+    });
+
+    // 更新 3D 屏幕投影标签
+    worldTagDefs.forEach((def, i) => {
+      const el = worldTagEls[i];
+      if (!showTags) { el.style.display = 'none'; return; }
+      const v = def.pos.clone().project(camera);
+      if (v.z > 1 || Math.abs(v.x) > 1.06 || Math.abs(v.y) > 1.06) {
+        el.style.display = 'none';
+        return;
+      }
+      el.style.display = 'flex';
+      el.style.left = ((v.x + 1) * 0.5 * window.innerWidth) + 'px';
+      el.style.top = ((1 - v.y) * 0.5 * window.innerHeight) + 'px';
+      if (def.sigId) {
+        const info = def.sigId === 'light1' ? l1 : l2;
+        const dot = el.querySelector('.dot');
+        dot.style.background = info.color === 'red' ? '#ef4444' : info.color === 'amber' ? '#f59e0b' : '#22c55e';
+      }
+    });
+
+    drawMinimap(busPos, busDir, l1, l2);
+  }
+
+  // =========================================================================
+  // 13. 按钮与快捷键绑定
+  // =========================================================================
+  document.getElementById('departBtn').addEventListener('click', departBus);
+  document.getElementById('pauseBtn').addEventListener('click', () => togglePause());
+  document.getElementById('resetBtn').addEventListener('click', () => resetSimulation(false));
+
+  const speedSteps = [1, 2, 4, 8];
+  document.getElementById('speedBtn').addEventListener('click', e => {
+    const idx = (speedSteps.indexOf(sim.speedMul) + 1) % speedSteps.length;
+    sim.speedMul = speedSteps[idx];
+    e.currentTarget.textContent = '倍速 ×' + sim.speedMul;
+  });
+
+  document.getElementById('toggleL1').addEventListener('click', () => flipSignalPhase('light1'));
+  document.getElementById('toggleL2').addEventListener('click', () => flipSignalPhase('light2'));
+
+  document.getElementById('tagsBtn').addEventListener('click', e => {
+    showTags = !showTags;
+    e.currentTarget.classList.toggle('active', showTags);
+  });
+  document.getElementById('toggleHudBtn').addEventListener('click', e => {
+    const layer = document.getElementById('hudLayer');
+    const hidden = layer.classList.toggle('hidden-panels');
+    e.currentTarget.classList.toggle('active', !hidden);
+  });
+
+  window.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+    else if (e.code === 'Enter') { e.preventDefault(); departBus(); }
+    else if (e.key === 'r' || e.key === 'R') resetSimulation(false);
+    else if (e.key === 'h' || e.key === 'H') document.getElementById('toggleHudBtn').click();
+    else if (e.key === '1') setCamMode('follow');
+    else if (e.key === '2') setCamMode('chase');
+    else if (e.key === '3') setCamMode('overview');
+    else if (e.key === '4') setCamMode('orbit');
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // =========================================================================
+  // 14. 主渲染循环
+  // =========================================================================
+  let lastNow = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const realDt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+    lastNow = now;
+
+    if (!sim.paused) {
+      const simDt = realDt * sim.speedMul;
+      const subSteps = Math.max(2, Math.ceil(simDt / 0.05));
+      for (let i = 0; i < subSteps; i++) stepSimulation(simDt / subSteps);
+    }
+
+    const pose = sampleRoute(sim.s);
+    heroBus.group.position.copy(pose.p);
+    heroBus.group.rotation.y = yawOf(pose.dir);
+
+    // 车轮转动
+    for (const w of heroBus.wheels) w.rotation.z = -sim.wheelAngle;
+
+    // 刹车灯与左转向灯状态
+    const braking = sim.a < -0.08 || sim.stoppedAt !== null || sim.stage === 'standby';
+    for (const m of heroBus.brakeMats) m.color.setHex(braking ? 0xff2e2e : 0x5c1414);
+
+    const turningLeft = sim.stage === 'running' && (
+      (sim.s > S_L1 - 12 && sim.s < S_L1 + 26) ||
+      (sim.s > S_L2 - 22 && sim.s < S_L2 + 42)
+    );
+    const blinkOn = turningLeft && (Math.floor(now / 360) % 2 === 0);
+    for (const m of heroBus.leftBlinkMats) m.color.setHex(blinkOn ? 0xffae19 : 0x5e3b09);
+
+    updateCamera(pose.p, pose.dir, realDt);
+    updateHUD(pose.p, pose.dir);
+    renderer.render(scene, camera);
+  }
+
+  // 初始位置与相机就位
+  const initPose = sampleRoute(S_BAY);
+  heroBus.group.position.copy(initPose.p);
+  heroBus.group.rotation.y = yawOf(initPose.dir);
+  updateCamera(initPose.p, initPose.dir, 1.0);
+  updateControlButtons();
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
